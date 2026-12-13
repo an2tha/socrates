@@ -16,12 +16,12 @@ export default function SandboxedCanvas({ title, html }) {
         overflow: 'hidden',
       }}
     >
-      {/* Quiet floating top-left controls */}
+      {/* Quiet floating bottom-right controls */}
       <div
         style={{
           position: 'absolute',
-          top: 10,
-          left: 12,
+          bottom: 12,
+          right: 16,
           zIndex: 4,
           display: 'inline-flex',
           alignItems: 'center',
@@ -75,6 +75,7 @@ export default function SandboxedCanvas({ title, html }) {
         <iframe
           key={reloadKey}
           sandbox="allow-scripts"
+          allowTransparency="true"
           title={title || 'Interactive 2D Visual'}
           srcDoc={html}
           style={{

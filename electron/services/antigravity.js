@@ -85,11 +85,18 @@ function extractJson(text) {
   }
 }
 
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
 function buildInteractiveCanvasHtml(title, conceptA, conceptB, misconception) {
-  const safeTitle = String(title || 'Concept Model').replace(/</g, '&lt;');
-  const safeA = String(conceptA || 'Premise / Mechanism').replace(/</g, '&lt;');
-  const safeB = String(conceptB || 'Observed Outcome').replace(/</g, '&lt;');
-  const safeM = String(misconception || 'Skipping the causal bridge').replace(/</g, '&lt;');
+  const safeA = escapeHtml(conceptA || 'Premise / Mechanism');
+  const safeB = escapeHtml(conceptB || 'Observed Outcome');
+  const safeM = escapeHtml(misconception || 'Skipping the causal bridge');
 
   return `<!doctype html>
 <html>
@@ -101,26 +108,23 @@ function buildInteractiveCanvasHtml(title, conceptA, conceptB, misconception) {
     height: 100%;
     width: 100%;
     overflow: hidden;
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
     background: transparent;
     color: #1d1d1f;
     user-select: none;
-  }
-  @media (prefers-color-scheme: dark) {
-    body { color: #f5f5f7; }
-    .note { color: #98989d; }
-    .seg { background: rgba(255,255,255,0.08); }
-    .seg button { color: #98989d; }
-    .seg button.active { background: #2c2c2e; color: #f5f5f7; }
+    -webkit-font-smoothing: antialiased;
   }
   .stage {
     position: relative;
     height: 100%;
     width: 100%;
+    padding: 44px 24px 42px;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
+    gap: 14px;
+    background: transparent;
   }
   .seg {
     position: absolute;
@@ -128,124 +132,253 @@ function buildInteractiveCanvasHtml(title, conceptA, conceptB, misconception) {
     right: 16px;
     display: inline-flex;
     padding: 2px;
-    border-radius: 7px;
-    background: rgba(0,0,0,0.055);
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.055);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(0, 0, 0, 0.06);
     gap: 2px;
-    z-index: 2;
+    z-index: 3;
   }
   .seg button {
-    font: inherit; font-size: 11.5px; font-weight: 500; padding: 3px 9px;
-    border-radius: 5px; border: none; background: transparent; color: #6e6e73; cursor: pointer;
+    font: inherit;
+    font-size: 11.5px;
+    font-weight: 500;
+    padding: 3px 10px;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    color: #6e6e73;
+    cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease, transform 90ms ease;
+  }
+  .seg button:active {
+    transform: scale(0.96);
   }
   .seg button.active {
-    background: #ffffff; color: #1d1d1f; font-weight: 600;
-    box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+    background: #ffffff;
+    color: #1d1d1f;
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
   }
-  canvas { width: 100%; height: 100%; display: block; }
-  .note {
-    position: absolute;
-    bottom: 12px;
-    left: 20px;
-    right: 20px;
-    text-align: center;
-    font-size: 12px;
-    color: #6e6e73;
+  .gap-pill {
+    min-height: 22px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2px 10px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 500;
+    color: #b83d6b;
+    background: rgba(244, 168, 194, 0.24);
+    border: 1px solid rgba(184, 61, 107, 0.28);
+    opacity: 0;
+    transform: translateY(3px);
     pointer-events: none;
+    transition: opacity 150ms ease, transform 150ms ease;
+  }
+  .stage.mode-gap .gap-pill {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  .flow {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    max-width: 100%;
+    flex-wrap: nowrap;
+  }
+  .node {
+    appearance: none;
+    font: inherit;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-width: 112px;
+    max-width: 176px;
+    padding: 12px 16px;
+    border-radius: 14px;
+    border: 1px solid rgba(0, 0, 0, 0.11);
+    background: rgba(255, 255, 255, 0.92);
+    color: #1d1d1f;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.045);
+    cursor: pointer;
+    text-align: center;
+    transition: transform 110ms ease, background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease, color 140ms ease;
+  }
+  .node:hover {
+    transform: translateY(-1px);
+    border-color: rgba(0, 0, 0, 0.22);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.07);
+  }
+  .node:active {
+    transform: scale(0.97);
+  }
+  .node.active {
+    background: #1d1d1f;
+    color: #ffffff;
+    border-color: transparent;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.16);
+  }
+  .node-tag {
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    opacity: 0.56;
+    margin-bottom: 3px;
+  }
+  .node-label {
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.25;
+    word-break: break-word;
+  }
+  .arrow {
+    width: 48px;
+    height: 20px;
+    flex-shrink: 0;
+    overflow: visible;
+    color: rgba(29, 29, 31, 0.36);
+    transition: color 150ms ease;
+  }
+  .arrow-line {
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    transition: stroke-dasharray 150ms ease;
+  }
+  .arrow-head {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .stage.mode-gap .arrow {
+    color: #b83d6b;
+  }
+  .stage.mode-gap .arrow-line {
+    stroke-dasharray: 4 4;
+  }
+  .insight {
+    max-width: 540px;
+    text-align: center;
+    font-size: 12.5px;
+    line-height: 1.4;
+    color: #6e6e73;
+    padding: 0 12px;
+  }
+  @media (prefers-color-scheme: dark) {
+    body { color: #f5f5f7; }
+    .seg {
+      background: rgba(255, 255, 255, 0.08);
+      border-color: rgba(255, 255, 255, 0.10);
+    }
+    .seg button { color: #98989d; }
+    .seg button.active { background: #2c2c2e; color: #f5f5f7; }
+    .gap-pill {
+      color: #f59cbc;
+      background: rgba(232, 126, 164, 0.18);
+      border-color: rgba(245, 156, 188, 0.32);
+    }
+    .node {
+      background: rgba(38, 38, 41, 0.92);
+      color: #f5f5f7;
+      border-color: rgba(255, 255, 255, 0.13);
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
+    }
+    .node:hover {
+      border-color: rgba(255, 255, 255, 0.26);
+    }
+    .node.active {
+      background: #f5f5f7;
+      color: #1c1c1e;
+      border-color: transparent;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
+    }
+    .arrow { color: rgba(245, 245, 247, 0.42); }
+    .stage.mode-gap .arrow { color: #f59cbc; }
+    .insight { color: #98989d; }
   }
 </style>
 </head>
 <body>
-  <div class="stage">
-    <div class="seg">
-      <button id="btn-solid" class="active">Trace</button>
-      <button id="btn-gap">Gap</button>
+  <div id="stage" class="stage">
+    <div class="seg" role="tablist" aria-label="Diagram mode">
+      <button id="btn-solid" type="button" class="active">Trace</button>
+      <button id="btn-gap" type="button">Gap</button>
     </div>
-    <canvas id="c" width="840" height="280"></canvas>
-    <p id="caption" class="note">Click any node to inspect the link between ${safeA} and ${safeB}.</p>
-  </div>
-  <script>
-    const canvas = document.getElementById('c');
-    const ctx = canvas.getContext('2d');
-    const caption = document.getElementById('caption');
-    const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-    let mode = 'solid';
-    let selected = 1;
 
-    const nodes = [
-      { x: 170, y: 135, r: 44, label: ${JSON.stringify(safeA.slice(0, 20))}, detail: 'Premise: establish the governing mechanism first.' },
-      { x: 420, y: 135, r: 48, label: 'Causal Bridge', detail: 'Intermediate trace: the step most often skipped.' },
-      { x: 670, y: 135, r: 44, label: ${JSON.stringify(safeB.slice(0, 20))}, detail: 'Outcome: valid only when backed by the causal bridge.' },
+    <div id="gap-pill" class="gap-pill">Gap: ${safeM}</div>
+
+    <div class="flow" role="group" aria-label="Causal concept flow">
+      <button type="button" class="node" data-idx="0">
+        <span class="node-tag">Driver</span>
+        <span class="node-label">${safeA}</span>
+      </button>
+
+      <svg class="arrow" width="48" height="20" viewBox="0 0 48 20" aria-hidden="true">
+        <line class="arrow-line" x1="2" y1="10" x2="41" y2="10" />
+        <polyline class="arrow-head" points="35,4 42,10 35,16" />
+      </svg>
+
+      <button type="button" class="node active" data-idx="1">
+        <span class="node-tag">Mechanism</span>
+        <span class="node-label">Causal Bridge</span>
+      </button>
+
+      <svg class="arrow" width="48" height="20" viewBox="0 0 48 20" aria-hidden="true">
+        <line class="arrow-line" x1="2" y1="10" x2="41" y2="10" />
+        <polyline class="arrow-head" points="35,4 42,10 35,16" />
+      </svg>
+
+      <button type="button" class="node" data-idx="2">
+        <span class="node-tag">Outcome</span>
+        <span class="node-label">${safeB}</span>
+      </button>
+    </div>
+
+    <p id="caption" class="insight">Intermediate trace: the step most often skipped between driver and outcome.</p>
+  </div>
+
+  <script>
+    const stage = document.getElementById('stage');
+    const caption = document.getElementById('caption');
+    const btnSolid = document.getElementById('btn-solid');
+    const btnGap = document.getElementById('btn-gap');
+    const nodeEls = Array.from(document.querySelectorAll('.node'));
+
+    const details = [
+      'Driver: start from the governing condition before jumping to conclusions.',
+      'Causal Bridge: the intermediate link that makes the outcome inevitable.',
+      'Outcome: only holds when backed by the causal bridge.'
     ];
 
-    function draw() {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-      ctx.lineWidth = mode === 'solid' ? 2.2 : 1.4;
-      ctx.setLineDash(mode === 'solid' ? [] : [5, 5]);
-      ctx.strokeStyle = mode === 'solid' ? (dark ? 'rgba(245,245,247,0.45)' : 'rgba(29,29,31,0.35)') : (dark ? '#f59cbc' : '#b83d6b');
-
-      ctx.beginPath();
-      ctx.moveTo(nodes[0].x + nodes[0].r, nodes[0].y);
-      ctx.lineTo(nodes[1].x - nodes[1].r, nodes[1].y);
-      ctx.moveTo(nodes[1].x + nodes[1].r, nodes[1].y);
-      ctx.lineTo(nodes[2].x - nodes[2].r, nodes[2].y);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      if (mode === 'gap') {
-        ctx.fillStyle = dark ? '#f59cbc' : '#b83d6b';
-        ctx.font = '500 12px -apple-system, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(${JSON.stringify(safeM.slice(0, 40))}, 420, 56);
-      }
-
-      nodes.forEach((n, idx) => {
-        const active = idx === selected;
-        ctx.beginPath();
-        ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
-        ctx.fillStyle = active
-          ? (dark ? '#f5f5f7' : '#1d1d1f')
-          : (dark ? '#262629' : '#f5f5f7');
-        ctx.fill();
-        ctx.lineWidth = 1;
-        ctx.strokeStyle = active ? 'transparent' : (dark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.10)');
-        ctx.stroke();
-
-        ctx.fillStyle = active ? (dark ? '#1c1c1e' : '#ffffff') : (dark ? '#f5f5f7' : '#1d1d1f');
-        ctx.font = '500 12px -apple-system, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(n.label, n.x, n.y + 4);
-      });
-    }
-
-    canvas.addEventListener('click', (e) => {
-      const rect = canvas.getBoundingClientRect();
-      const x = (e.clientX - rect.left) * (canvas.width / rect.width);
-      const y = (e.clientY - rect.top) * (canvas.height / rect.height);
-      nodes.forEach((n, idx) => {
-        if (Math.hypot(x - n.x, y - n.y) <= n.r + 8) {
-          selected = idx;
-          caption.textContent = n.detail;
-          draw();
-        }
+    nodeEls.forEach((el) => {
+      el.addEventListener('click', () => {
+        const idx = Number(el.dataset.idx);
+        nodeEls.forEach((n, i) => n.classList.toggle('active', i === idx));
+        caption.textContent = details[idx] || '';
       });
     });
 
-    document.getElementById('btn-solid').onclick = () => {
-      mode = 'solid';
-      document.getElementById('btn-solid').classList.add('active');
-      document.getElementById('btn-gap').classList.remove('active');
-      caption.textContent = 'Solid trace: premise connects through the causal bridge.';
-      draw();
-    };
-    document.getElementById('btn-gap').onclick = () => {
-      mode = 'gap';
-      document.getElementById('btn-gap').classList.add('active');
-      document.getElementById('btn-solid').classList.remove('active');
-      caption.textContent = 'Dashed trace: skipping the bridge weakens recall.';
-      draw();
-    };
-    draw();
+    btnSolid.addEventListener('click', () => {
+      stage.classList.remove('mode-gap');
+      btnSolid.classList.add('active');
+      btnGap.classList.remove('active');
+      caption.textContent = 'Solid trace: the driver connects cleanly through the causal bridge.';
+    });
+
+    btnGap.addEventListener('click', () => {
+      stage.classList.add('mode-gap');
+      btnGap.classList.add('active');
+      btnSolid.classList.remove('active');
+      caption.textContent = ${JSON.stringify(`Common gap: ${misconception || 'Skipping the causal bridge'}.`)};
+    });
   </script>
 </body>
 </html>`;
@@ -397,13 +530,13 @@ Relevant prior learner memory: ${memoryContext || 'None yet'}${formatAttachments
 
 Return a JSON object with:
 {
-  "overview": "2-sentence crisp framing of why this topic matters and where learners stumble",
+  "overview": "1-2 crisp, conversational sentences on why this topic matters and where learners stumble",
   "steps": [
     {
       "id": "step-1",
       "title": "Short step title",
-      "explanation": "Concise, high-signal explanation (3-4 sentences). Do not over-explain.",
-      "checkpointPrompt": "A short reasoning-trace question that forces struggle before moving on",
+      "explanation": "ONLY 1-2 crisp, conversational, human sentences—like a great teacher speaking at a whiteboard, NOT a textbook paragraph.",
+      "checkpointPrompt": "A single direct, human question that forces thinking before moving on.",
       "expectedTrace": "The key reasoning step the learner should surface",
       "visualConceptA": "Short label A",
       "visualConceptB": "Short label B",
@@ -440,24 +573,24 @@ Include exactly 3 steps.`;
         {
           id: 'step-1',
           title: `Core Mechanism of ${title}`,
-          explanation: `${title} is best understood by separating the underlying driver from its surface symptoms. Rather than memorizing definitions, anchor on what changes when a single variable shifts. Notice what stays invariant across cases.`,
-          checkpointPrompt: `In your own words (2–3 sentences), what is the single driving mechanism behind ${title}, and what breaks if it is removed?`,
+          explanation: `Don't memorize ${title}—look for the one driver underneath it. Watch what stays constant even when the surface details shift.`,
+          checkpointPrompt: `In plain words, what actually drives ${title}, and what breaks if you remove it?`,
           expectedTrace: `Identify the governing mechanism and state the counterfactual when it is absent.`,
           canvasHtml: buildInteractiveCanvasHtml(`${title}: Core Mechanism`, 'Driver', 'Invariant Effect', 'Memorizing without mechanism'),
         },
         {
           id: 'step-2',
           title: 'Causal Chain & Edge Cases',
-          explanation: `Most exam errors on ${title} happen in the middle link: students name the starting condition and the final result, skipping the transformation between them. Testing an edge case exposes whether your mental model actually predicts reality.`,
-          checkpointPrompt: `Trace the step-by-step chain from input to outcome in ${title}. Where is the most fragile link?`,
+          explanation: `Most mistakes on ${title} happen when you jump from the start to the outcome and skip the middle link. Pushing an edge case makes that hidden link obvious.`,
+          checkpointPrompt: `Which link between input and outcome in ${title} is the easiest to break?`,
           expectedTrace: `Explicitly articulate the intermediate step and name one boundary condition.`,
           canvasHtml: buildInteractiveCanvasHtml(`${title}: Causal Chain`, 'Condition', 'Edge-Case Result', 'Skipping intermediate transform'),
         },
         {
           id: 'step-3',
           title: `Applying ${title} under ${examFormat || 'Rubric'} Constraints`,
-          explanation: `High-scoring responses under ${examFormat || 'strict rubrics'} map each conceptual step to explicit evidence and concise terminology. Keep your raw reasoning sharp first, then shape the prose to match the rubric.`,
-          checkpointPrompt: `Draft a raw reasoning trace answering why ${title} matters in a real ${examFormat || 'exam'} scenario.`,
+          explanation: `For ${examFormat || 'strict rubrics'}, lock in the cause-and-effect in plain English first. Then tighten your phrasing so every claim carries proof.`,
+          checkpointPrompt: `Why does ${title} actually matter in a real ${examFormat || 'exam'} question?`,
           expectedTrace: `Connect mechanism + evidence + bounded conclusion.`,
           canvasHtml: buildInteractiveCanvasHtml(`${title}: Rubric Alignment`, 'Raw Reasoning', `${examFormat || 'Rubric'} Answer`, 'Vague phrasing without proof'),
         },

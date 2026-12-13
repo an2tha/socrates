@@ -8,9 +8,7 @@ import {
   GearSix,
   SidebarSimple,
   Sparkle,
-  Stack,
-  PenNib,
-  Scales,
+  CheckCircle,
 } from '@phosphor-icons/react';
 import StartupSplash from './components/StartupSplash';
 import OnboardingFlow from './components/OnboardingFlow';
@@ -52,7 +50,6 @@ export default function App() {
 
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [view, setView] = useState('classroom');
-  const [classroomTab, setClassroomTab] = useState('board');
   const [activeTopicId, setActiveTopicId] = useState(null);
   const [newTopicOpen, setNewTopicOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -202,7 +199,6 @@ export default function App() {
     setTopics(res.topics);
     setGraph(res.graph);
     setActiveTopicId(res.topic.id);
-    setClassroomTab('board');
     setView('classroom');
     if (res.vectors) setRumination((prev) => ({ ...(prev || {}), vectors: res.vectors }));
   }
@@ -241,6 +237,15 @@ export default function App() {
   const showSplash = !bootReady || !splashDone;
   const activeTopic = topics.find((t) => t.id === activeTopicId) || topics[0] || null;
   const anySheetOpen = newTopicOpen || settingsOpen;
+
+  const activeSteps = activeTopic?.steps || [];
+  const activeAllMastered =
+    activeSteps.length > 0 &&
+    activeSteps.every((s) => activeTopic?.checkpoints?.[s.id]?.verdict === 'strong');
+  const activeChunkNumber = Math.min(
+    activeSteps.length,
+    Math.max(1, (activeTopic?.currentStepIndex || 0) + 1)
+  );
 
   return (
     <>
@@ -289,7 +294,6 @@ export default function App() {
                     className={`nav-item ${view === 'classroom' && activeTopic?.id === t.id ? 'active' : ''}`}
                     onClick={() => {
                       setActiveTopicId(t.id);
-                      setClassroomTab('board');
                       setView('classroom');
                     }}
                   >
@@ -345,28 +349,29 @@ export default function App() {
                 </span>
               </div>
 
-              {profile?.onboarded && view === 'classroom' && activeTopic && (
+              {profile?.onboarded && view === 'classroom' && activeTopic && activeSteps.length > 0 && (
                 <div className="toolbar-center">
-                  <div className="segmented" role="tablist" aria-label="Station">
-                    {[
-                      { id: 'board', label: 'Board', Icon: Stack },
-                      { id: 'brief', label: 'Brief', Icon: BookOpen },
-                      { id: 'practice', label: 'Shape', Icon: PenNib },
-                      { id: 'judgement', label: 'Judge', Icon: Scales },
-                    ].map(({ id, label, Icon }) => (
-                      <button
-                        key={id}
-                        type="button"
-                        role="tab"
-                        aria-selected={classroomTab === id}
-                        className={classroomTab === id ? 'active' : ''}
-                        onClick={() => setClassroomTab(id)}
-                      >
-                        <Icon size={14} weight="light" />
-                        <span>{label}</span>
-                      </button>
-                    ))}
-                  </div>
+                  <span
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 5,
+                      fontSize: '0.76rem',
+                      fontWeight: 500,
+                      color: activeAllMastered ? 'var(--status-green)' : 'var(--label-3)',
+                      fontVariantNumeric: 'tabular-nums',
+                      letterSpacing: '-0.005em',
+                    }}
+                  >
+                    {activeAllMastered ? (
+                      <>
+                        <CheckCircle size={13} weight="light" />
+                        <span>Mastered</span>
+                      </>
+                    ) : (
+                      <span>{`Chunk ${activeChunkNumber} of ${activeSteps.length}`}</span>
+                    )}
+                  </span>
                 </div>
               )}
 
@@ -417,8 +422,6 @@ export default function App() {
                       {activeTopic ? (
                         <TopicClassroom
                           topic={activeTopic}
-                          tab={classroomTab}
-                          onTabChange={setClassroomTab}
                           whisperStatus={whisperStatus}
                           attachments={attachments}
                           onRemoveAttachment={handleRemoveAttachment}

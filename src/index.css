@@ -159,6 +159,23 @@ html, body, #root {
   transform-style: preserve-3d;
 }
 
+/* Subtle architectural whiteboard grid */
+.whiteboard-grid {
+  background-color: #fbfbfc;
+  background-image:
+    linear-gradient(to right, rgba(0, 0, 0, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(0, 0, 0, 0.045) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+[data-theme="dark"] .whiteboard-grid {
+  background-color: #18181a;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
 /* App Shell */
 .app-shell {
   display: flex;
