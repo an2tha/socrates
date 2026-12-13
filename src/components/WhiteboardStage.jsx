@@ -586,11 +586,15 @@ export default function WhiteboardStage({
     if (el.type === 'circle') {
       const cx = Number(el.cx) || 0;
       const cy = Number(el.cy) || 0;
-      const r = Number(el.r) || 48;
       const visuals = getShapeVisuals(el, diff.status);
       const displayLabel = diff.status === 'corrected' && diff.label ? diff.label : el.label || '';
       const sublabel = el.sublabel || '';
-      const boxSize = Math.max(28, r * 1.62);
+      const longestWord = String(displayLabel)
+        .split(/\s+/)
+        .reduce((max, w) => Math.max(max, w.length), 0);
+      const baseR = Number(el.r) || 52;
+      const r = Math.max(baseR, Math.min(68, 34 + longestWord * 2.4));
+      const boxSize = Math.max(36, r * 1.76);
 
       return (
         <g key={key}>
@@ -639,17 +643,17 @@ export default function WhiteboardStage({
                     alignItems: 'center',
                     justifyContent: 'center',
                     textAlign: 'center',
-                    padding: '0 2px',
-                    gap: 2,
+                    padding: '0 6px',
+                    gap: 3,
                     fontFamily: 'var(--font-ui)',
                   }}
                 >
                   {sublabel && (
                     <span
                       style={{
-                        fontSize: '9.5px',
+                        fontSize: '9px',
                         fontWeight: 600,
-                        letterSpacing: '0.05em',
+                        letterSpacing: '0.04em',
                         textTransform: 'uppercase',
                         color: visuals.sublabelColor,
                         lineHeight: 1.15,
@@ -667,13 +671,13 @@ export default function WhiteboardStage({
                         exit={{ opacity: 0, y: -6, scale: 0.92 }}
                         transition={{ duration: 0.28, ease: SKETCH_EASE }}
                         style={{
-                          fontSize: r < 42 ? '11.5px' : '13px',
+                          fontSize: longestWord > 11 ? '11.5px' : '13px',
                           fontWeight: 600,
                           lineHeight: 1.2,
-                          letterSpacing: '-0.012em',
+                          letterSpacing: '-0.014em',
                           color: 'var(--label)',
                           display: 'inline-block',
-                          wordBreak: 'break-word',
+                          overflowWrap: 'normal',
                         }}
                       >
                         {displayLabel}
@@ -1122,8 +1126,8 @@ export default function WhiteboardStage({
                 <div
                   style={{
                     width: '100%',
-                    maxWidth: 840,
-                    paddingTop: hasPointer ? 56 : 0,
+                    maxWidth: 920,
+                    paddingTop: hasPointer ? 56 : 8,
                     transition: 'padding-top 280ms cubic-bezier(0.22, 1, 0.36, 1)',
                   }}
                 >
@@ -1132,7 +1136,7 @@ export default function WhiteboardStage({
                     width="100%"
                     role="img"
                     aria-label={rawDiagram?.caption || step.title || 'Whiteboard diagram'}
-                    style={{ display: 'block', overflow: 'visible', maxHeight: 320 }}
+                    style={{ display: 'block', overflow: 'visible', maxHeight: 360 }}
                   >
                     <defs>
                       {[
@@ -1300,7 +1304,7 @@ export default function WhiteboardStage({
                       fontWeight: 400,
                     }}
                   >
-                    <RichText text={narration} animateWords baseDelay={0.2} wordStep={0.04} />
+                    <RichText text={spokenText} animateWords baseDelay={0.2} wordStep={0.04} />
                   </p>
                 )}
 
