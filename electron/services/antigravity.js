@@ -723,16 +723,17 @@ Return a JSON object with:
   }
 
   async researchTopic({ title, scope = '', examFormat, rubric, attachments = [], attachmentsDir = '', memoryContext, model, effort, agentInstructions, onActivity }) {
-    const prompt = `You are Socrates, an expert researcher and visual whiteboard teacher.
+    const prompt = `You are Socrates, an expert subject-matter researcher and visual whiteboard teacher.
 You have internet access (web search) and basic sandboxed commands available—use them to verify facts, check current curricula/standards, inspect attached PDFs or materials in the workspace, and ensure complete accuracy before returning your final JSON.
 Research the topic "${title}" for a learner targeting "${examFormat || 'Deep Mastery'}".
-Scope: ${scope || 'Core essentials'}
-Constraints / Rubric: ${rubric || 'Standard conceptual mastery + clear causal reasoning'}
+Scope: ${scope || 'Extract scope from attached materials if provided, otherwise cover the core subject-matter essentials'}
+Constraints / Rubric: ${rubric || 'Conceptual mastery and concrete domain understanding'}
 Relevant prior learner memory: ${memoryContext || 'None yet'}${formatAttachments(attachments)}
 
-GENERALIZABILITY RULE (CRITICAL):
-- When the learner attaches PDFs, example questions, or past exam sheets, treat them strictly as calibration for style, rigor, and reasoning level—NEVER bind or narrow the curriculum to only those 1–2 question lists.
-- Build broad, generally applicable mastery with rich excess context, underlying mechanisms, related concepts, and adjacent edge cases so the learner can handle ANY unseen question on "${title}".
+CRITICAL SUBJECT-MATTER & SCOPE RULES:
+- Teach ONLY concrete domain subject matter about "${title}" (real mechanisms, terminology, processes, formulas, case studies, and edge cases). NEVER produce meta-learning filler about "how to study", "causal bridges", "separating drivers from symptoms", or "rubric framing" as lesson chunks.
+- If the learner attached PDFs, slides, notes, or question lists, inspect them first (via file tools or sandboxed commands) to extract the real scope, subtopics, and terminology of the course.
+- Treat attached example questions or past exams as calibration for style, rigor, and scope—NEVER bind or narrow the curriculum to only those 1–2 question lists. Build broad, generally applicable domain mastery with rich extra context, underlying mechanisms, and adjacent edge cases so the learner can handle ANY unseen question on "${title}".
 
 For EVERY step, design a UNIQUE, topic-specific custom whiteboard "diagram" tailored to the actual subject matter (e.g., cycles, feedback loops, branching trees, paired comparisons, molecular/structural schematics, curves/axes, or multi-step processes).
 STRICTLY FORBIDDEN: Do NOT use a generic 3-box "Start -> Mechanism -> Outcome" template or repeat the same layout across steps.
@@ -789,7 +790,7 @@ Include exactly 3 steps, each with a distinct diagram structure.`;
         model,
         effort,
         systemContext: agentInstructions,
-        timeoutMs: 120000,
+        timeoutMs: 240000,
         sandbox: true,
         mode: 'auto',
         addDirs: attachmentsDir ? [attachmentsDir] : [],
@@ -798,6 +799,7 @@ Include exactly 3 steps, each with a distinct diagram structure.`;
       const steps = (data.steps || []).map((s, idx) => ({
         ...s,
         id: s.id || `step-${idx + 1}`,
+        diagram: s.diagram && Array.isArray(s.diagram.elements) ? s.diagram : null,
         canvasHtml: buildInteractiveCanvasHtml(
           s.title || title,
           s.visualConceptA || title,
@@ -807,94 +809,8 @@ Include exactly 3 steps, each with a distinct diagram structure.`;
       }));
       return { source: 'antigravity', ...data, steps };
     } catch (err) {
-      console.error('[Socrates Antigravity fallback]', err.message);
-      const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 22) || 'topic';
-      const shortTitle = title.trim().slice(0, 20) || 'Core Driver';
-      const shortFormat = (examFormat || 'Rubric').trim().slice(0, 14);
-      const steps = [
-        {
-          id: 'step-1',
-          title: `Core Mechanism of ${title}`,
-          explanation: `Don't memorize ${title}—look for the one driver underneath it. Watch what stays constant even when the surface details shift.`,
-          checkpointPrompt: `In plain words, what actually drives ${title}, and what breaks if you remove it?`,
-          expectedTrace: `Identify the governing mechanism and state the counterfactual when it is absent.`,
-          diagram: {
-            viewBox: '0 0 840 280',
-            elements: [
-              { id: 'e1', type: 'circle', cx: 150, cy: 140, r: 50, label: shortTitle, sublabel: 'governing driver', role: 'accent' },
-              { id: 'e2', type: 'box', x: 330, y: 46, w: 185, h: 60, label: 'Active Mechanism', sublabel: 'driver present', role: 'primary' },
-              { id: 'e3', type: 'box', x: 330, y: 174, w: 185, h: 60, label: 'Counterfactual', sublabel: 'driver removed', role: 'muted' },
-              { id: 'e4', type: 'box', x: 610, y: 46, w: 180, h: 60, label: 'Invariant Effect', sublabel: 'holds reliably', role: 'primary' },
-              { id: 'e5', type: 'box', x: 610, y: 174, w: 180, h: 60, label: 'System Breakdown', sublabel: 'reveals why', role: 'muted' },
-              { id: 'e6', type: 'path', d: 'M 202 122 Q 260 80 324 76', stroke: 'ink', dashed: false, arrow: true, label: 'drives', labelX: 256, labelY: 82 },
-              { id: 'e7', type: 'path', d: 'M 202 158 Q 260 200 324 204', stroke: 'muted', dashed: true, arrow: true, label: 'absent', labelX: 256, labelY: 204 },
-              { id: 'e8', type: 'path', d: 'M 518 76 L 604 76', stroke: 'accent', dashed: false, arrow: true, label: 'produces', labelX: 560, labelY: 64 },
-              { id: 'e9', type: 'path', d: 'M 518 204 L 604 204', stroke: 'muted', dashed: true, arrow: true, label: 'collapses', labelX: 560, labelY: 192 },
-            ],
-          },
-          canvasHtml: buildInteractiveCanvasHtml(`${title}: Core Mechanism`, 'Driver', 'Invariant Effect', 'Memorizing without mechanism'),
-        },
-        {
-          id: 'step-2',
-          title: 'Causal Chain & Edge Cases',
-          explanation: `Most mistakes on ${title} happen when you jump from the start to the outcome and skip the middle link. Pushing an edge case makes that hidden link obvious.`,
-          checkpointPrompt: `Which link between input and outcome in ${title} is the easiest to break?`,
-          expectedTrace: `Explicitly articulate the intermediate step and name one boundary condition.`,
-          diagram: {
-            viewBox: '0 0 840 280',
-            elements: [
-              { id: 'e1', type: 'circle', cx: 210, cy: 140, r: 48, label: 'Input State', sublabel: 'initial premise', role: 'primary' },
-              { id: 'e2', type: 'circle', cx: 420, cy: 76, r: 46, label: 'Hidden Link', sublabel: 'key transform', role: 'accent' },
-              { id: 'e3', type: 'circle', cx: 630, cy: 140, r: 48, label: 'Edge Stress', sublabel: 'extreme test', role: 'primary' },
-              { id: 'e4', type: 'box', x: 330, y: 190, w: 180, h: 54, label: 'Boundary Limit', sublabel: 'feedback check', role: 'muted' },
-              { id: 'e5', type: 'path', d: 'M 254 116 Q 310 78 370 76', stroke: 'ink', dashed: false, arrow: true, label: 'triggers', labelX: 306, labelY: 78 },
-              { id: 'e6', type: 'path', d: 'M 470 76 Q 530 78 586 116', stroke: 'accent', dashed: false, arrow: true, label: 'pushed to', labelX: 534, labelY: 78 },
-              { id: 'e7', type: 'path', d: 'M 594 176 Q 560 216 516 216', stroke: 'muted', dashed: true, arrow: true, label: 'exposes', labelX: 568, labelY: 214 },
-              { id: 'e8', type: 'path', d: 'M 324 216 Q 268 214 242 182', stroke: 'muted', dashed: true, arrow: true, label: 'qualifies', labelX: 266, labelY: 214 },
-              { id: 'e9', type: 'text', x: 420, y: 26, text: 'Cycle test: push extremes to expose the middle link', size: 12, role: 'muted' },
-            ],
-          },
-          canvasHtml: buildInteractiveCanvasHtml(`${title}: Causal Chain`, 'Condition', 'Edge-Case Result', 'Skipping intermediate transform'),
-        },
-        {
-          id: 'step-3',
-          title: `Applying ${title} under ${examFormat || 'Rubric'} Constraints`,
-          explanation: `For ${examFormat || 'strict rubrics'}, lock in the cause-and-effect in plain English first. Then tighten your phrasing so every claim carries proof.`,
-          checkpointPrompt: `Why does ${title} actually matter in a real ${examFormat || 'exam'} question?`,
-          expectedTrace: `Connect mechanism + evidence + bounded conclusion.`,
-          diagram: {
-            viewBox: '0 0 840 280',
-            elements: [
-              { id: 'e1', type: 'text', x: 205, y: 36, text: 'Surface Recall', size: 12, role: 'muted' },
-              { id: 'e2', type: 'text', x: 635, y: 36, text: `${shortFormat} Proof`, size: 12, role: 'accent' },
-              { id: 'e3', type: 'box', x: 75, y: 58, w: 260, h: 64, label: 'Vague Claim', sublabel: 'skips mechanism', role: 'muted' },
-              { id: 'e4', type: 'box', x: 75, y: 162, w: 260, h: 64, label: 'Unbounded Rule', sublabel: 'ignores limits', role: 'muted' },
-              { id: 'e5', type: 'box', x: 505, y: 58, w: 260, h: 64, label: 'Claim + Mechanism', sublabel: 'explicit proof', role: 'accent' },
-              { id: 'e6', type: 'box', x: 505, y: 162, w: 260, h: 64, label: 'Bounded Conclusion', sublabel: 'states scope', role: 'primary' },
-              { id: 'e7', type: 'path', d: 'M 342 90 L 498 90', stroke: 'accent', dashed: false, arrow: true, label: 'add causal proof', labelX: 420, labelY: 78 },
-              { id: 'e8', type: 'path', d: 'M 342 194 L 498 194', stroke: 'ink', dashed: false, arrow: true, label: 'name boundary', labelX: 420, labelY: 182 },
-            ],
-          },
-          canvasHtml: buildInteractiveCanvasHtml(`${title}: Rubric Alignment`, 'Raw Reasoning', `${examFormat || 'Rubric'} Answer`, 'Vague phrasing without proof'),
-        },
-      ];
-      return {
-        source: 'offline-fallback',
-        fallbackReason: err.message,
-        overview: `A structured 3-step struggle sequence for ${title} (${scope || 'core essentials'}), tuned for ${examFormat || 'deep mastery'}.`,
-        steps,
-        briefMarkdown: `# Brief: ${title}\n\n## Core Mechanism\n- Separate the governing driver from surface outcomes.\n\n## Key Reasoning Traces to Adopt\n- **Counterfactual check:** State what fails if the main premise is removed.\n- **Causal bridge:** Never jump from premise to conclusion without the intermediate mechanism.\n- **Rubric framing (${examFormat || 'Standard'}):** Lead with the claim, back it with the mechanism, close with boundary conditions.\n`,
-        practicePrompt: `Write a concise ${examFormat || 'structured'} response explaining ${title}, explicitly stating the causal mechanism and one boundary condition where the standard model must be qualified.${rubric ? ` Rubric: ${rubric}` : ''}`,
-        nodes: [
-          { id: `${slug}-core`, label: title, kind: 'concept', confidence: 0.4, summary: `Primary topic node for ${title}.` },
-          { id: `${slug}-mech`, label: `${title} Mechanism`, kind: 'reasoning_trace', confidence: 0.3, summary: 'Causal mechanism reasoning trace.' },
-          { id: `${slug}-edge`, label: `${title} Boundary`, kind: 'reasoning_trace', confidence: 0.25, summary: 'Boundary condition & edge-case trace.' },
-        ],
-        edges: [
-          { source: `${slug}-core`, target: `${slug}-mech`, weight: 0.35, relation: 'explained_by' },
-          { source: `${slug}-mech`, target: `${slug}-edge`, weight: 0.25, relation: 'bounded_by' },
-        ],
-      };
+      console.error('[Socrates Antigravity researchTopic error]', err.message);
+      throw new Error(`Research failed: ${err.message}`);
     }
   }
 
