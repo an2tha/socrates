@@ -37,7 +37,7 @@ import { I18nProvider, createTranslator } from './lib/i18n';
 const VALID_VIEWS = ['dashboard', 'classroom', 'graph', 'rumination'];
 
 const VIEW_SPRING = {
-  type: 'spring',
+  type: 'spring' as const,
   bounce: 0,
   duration: 0.42,
 };
@@ -258,7 +258,7 @@ export default function App() {
 
   async function handleIngestFileList(fileList) {
     if (!fileList || fileList.length === 0) return;
-    const files = Array.from(fileList);
+    const files = Array.from(fileList) as File[];
     const payload = await Promise.all(
       files.map(async (file) => {
         const sourcePath = window.socratez.getPathForFile(file);

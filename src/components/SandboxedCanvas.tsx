@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Stack, Cube, ArrowCounterClockwise } from '@phosphor-icons/react';
 
-export default function SandboxedCanvas({ title, html }) {
+export default function SandboxedCanvas({ title, html, height = undefined }: { title?: string; html?: string; height?: number }) {
   const [mode, setMode] = useState('2d');
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -75,7 +75,6 @@ export default function SandboxedCanvas({ title, html }) {
         <iframe
           key={reloadKey}
           sandbox="allow-scripts"
-          allowTransparency="true"
           title={title || 'Interactive 2D Visual'}
           srcDoc={html}
           style={{

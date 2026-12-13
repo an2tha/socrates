@@ -18,7 +18,7 @@ import VoiceMicButton from './VoiceMicButton';
 import AttachmentStrip from './AttachmentStrip';
 
 const STAGE_SPRING = {
-  type: 'spring',
+  type: 'spring' as const,
   bounce: 0,
   duration: 0.44,
 };

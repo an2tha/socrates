@@ -29,7 +29,7 @@ import AttachmentStrip from './AttachmentStrip';
 import RichText from './RichText';
 
 const MORPH_SPRING = {
-  type: 'spring',
+  type: 'spring' as const,
   bounce: 0,
   duration: 0.34,
 };

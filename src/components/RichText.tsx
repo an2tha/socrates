@@ -112,7 +112,7 @@ export default function RichText({
   wordStep = 0.04,
   block = false,
   className = '',
-  style,
+  style = undefined,
 }) {
   if (!text) return null;
 

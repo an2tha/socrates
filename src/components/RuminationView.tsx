@@ -90,7 +90,7 @@ export default function RuminationView({
   onRunRumination,
   onSearchVectors,
   onOpenVault,
-  prompts = {},
+  prompts = {} as Record<string, any>,
   onSavePrompts,
   onResetPrompts,
   auditEvents = [],
@@ -748,7 +748,7 @@ export default function RuminationView({
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                {auditTypes.map((type) => {
+                {(auditTypes as string[]).map((type) => {
                   const active = auditFilter === type;
                   return (
                     <button

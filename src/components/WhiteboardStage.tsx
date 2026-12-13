@@ -6,7 +6,7 @@ import RichText from './RichText';
 import DiagramFrame from './DiagramFrame';
 
 const CAMERA_TRANSITION = {
-  type: 'spring',
+  type: 'spring' as const,
   bounce: 0,
   duration: 0.62,
 };
@@ -35,7 +35,7 @@ const STAGE_VARIANTS = {
   }),
 };
 
-const SKETCH_EASE = [0.22, 1, 0.36, 1];
+const SKETCH_EASE = [0.22, 1, 0.36, 1] as const;
 
 function toTimestamp(val) {
   if (typeof val === 'number') return val;
@@ -248,7 +248,7 @@ export default function WhiteboardStage({
   checkpoint = null,
   isMastered = false,
   isRemedial = false,
-  onReplay,
+  onReplay = undefined,
 }) {
   const stageRef = useRef(null);
   const prevStepIndexRef = useRef(stepIndex);

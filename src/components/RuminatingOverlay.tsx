@@ -12,7 +12,7 @@ import {
 } from '@phosphor-icons/react';
 
 const ACTIVITY_SPRING = {
-  type: 'spring',
+  type: 'spring' as const,
   bounce: 0,
   duration: 0.28,
 };
