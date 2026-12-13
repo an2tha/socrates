@@ -1,78 +1,107 @@
 import { useState } from 'react';
 import { Stack, Cube, ArrowCounterClockwise } from '@phosphor-icons/react';
 
-export default function SandboxedCanvas({ title, html, height = 330 }) {
+export default function SandboxedCanvas({ title, html }) {
   const [mode, setMode] = useState('2d');
   const [reloadKey, setReloadKey] = useState(0);
 
   return (
-    <div className="board-frame">
-      <div className="board-header">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <Stack size={16} weight="light" />
-          <span className="t-heading" style={{ fontSize: '0.92rem' }}>
-            {title || 'Board'}
-          </span>
-        </div>
+    <div
+      style={{
+        position: 'relative',
+        width: '100%',
+        height: '100%',
+        minHeight: 0,
+        background: 'transparent',
+        overflow: 'hidden',
+      }}
+    >
+      {/* Quiet floating top-left controls */}
+      <div
+        style={{
+          position: 'absolute',
+          top: 10,
+          left: 12,
+          zIndex: 4,
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 2,
+          padding: 3,
+          borderRadius: 999,
+          background: 'var(--glass-popover)',
+          backdropFilter: 'blur(16px)',
+          WebkitBackdropFilter: 'blur(16px)',
+          border: '1px solid var(--hairline)',
+        }}
+      >
+        <button
+          type="button"
+          className="btn btn-ghost"
+          onClick={() => setMode((m) => (m === '2d' ? '3d' : '2d'))}
+          title={mode === '2d' ? 'Switch to 3D view' : 'Switch to 2D board'}
+          aria-label={mode === '2d' ? 'Switch to 3D view' : 'Switch to 2D board'}
+          style={{
+            minHeight: 22,
+            padding: '2px 8px',
+            borderRadius: 999,
+            fontSize: '0.72rem',
+            gap: 4,
+          }}
+        >
+          {mode === '2d' ? <Stack size={13} weight="light" /> : <Cube size={13} weight="light" />}
+          <span>{mode === '2d' ? '2D' : '3D'}</span>
+        </button>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <div className="segmented" role="tablist" aria-label="Canvas mode">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === '2d'}
-              className={mode === '2d' ? 'active' : ''}
-              onClick={() => setMode('2d')}
-            >
-              2D
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === '3d'}
-              className={mode === '3d' ? 'active' : ''}
-              onClick={() => setMode('3d')}
-            >
-              3D
-            </button>
-          </div>
+        {mode === '2d' && (
           <button
             type="button"
             className="btn btn-ghost btn-icon"
             onClick={() => setReloadKey((k) => k + 1)}
-            title="Reset board"
-            aria-label="Reset board"
+            title="Reset visual"
+            aria-label="Reset visual"
+            style={{
+              minWidth: 22,
+              minHeight: 22,
+              padding: 3,
+              borderRadius: 999,
+            }}
           >
-            <ArrowCounterClockwise size={15} weight="light" />
+            <ArrowCounterClockwise size={13} weight="light" />
           </button>
-        </div>
+        )}
       </div>
 
       {mode === '2d' ? (
         <iframe
           key={reloadKey}
-          className="board-iframe"
-          style={{ height }}
           sandbox="allow-scripts"
           title={title || 'Interactive 2D Visual'}
           srcDoc={html}
+          style={{
+            width: '100%',
+            height: '100%',
+            border: 'none',
+            display: 'block',
+            background: 'transparent',
+          }}
         />
       ) : (
         <div
           style={{
-            height,
+            width: '100%',
+            height: '100%',
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
             justifyContent: 'center',
-            gap: 12,
+            gap: 10,
             color: 'var(--label-2)',
           }}
         >
-          <Cube size={28} weight="light" />
+          <Cube size={26} weight="light" />
           <span className="t-caption">3D activates on spatial topics</span>
           <button type="button" className="btn" onClick={() => setMode('2d')}>
-            2D Board
+            Back to 2D
           </button>
         </div>
       )}

@@ -103,7 +103,7 @@ export default function OnboardingFlow({
         overflowY: 'auto',
       }}
     >
-      <div style={{ width: '100%', maxWidth: step === 2 ? 820 : 620, transition: 'max-width 360ms cubic-bezier(0.32, 0.72, 0, 1)' }}>
+      <div style={{ width: '100%', maxWidth: step === 2 ? 840 : 560, transition: 'max-width 360ms cubic-bezier(0.32, 0.72, 0, 1)' }}>
         <AnimatePresence mode="wait" custom={dir}>
           {step === 0 && (
             <motion.div
@@ -113,14 +113,18 @@ export default function OnboardingFlow({
               animate="animate"
               exit="exit"
               transition={STAGE_SPRING}
-              className="card"
-              style={{ display: 'flex', flexDirection: 'column', gap: 24, padding: '28px 30px' }}
+              style={{ display: 'flex', flexDirection: 'column', gap: 28, padding: '12px 0' }}
             >
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4, textAlign: 'center' }}>
+                <h1 className="t-display">Socrates</h1>
+                <p className="t-caption">Choose your appearance and model.</p>
+              </div>
+
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
                 {[
                   { id: 'system', label: 'Auto', Icon: Desktop, preview: 'split' },
-                  { id: 'light', label: 'Paper', Icon: Sun, preview: 'light' },
-                  { id: 'dark', label: 'Ink', Icon: Moon, preview: 'dark' },
+                  { id: 'light', label: 'Light', Icon: Sun, preview: 'light' },
+                  { id: 'dark', label: 'Dark', Icon: Moon, preview: 'dark' },
                 ].map(({ id, label, Icon, preview }) => {
                   const active = (profile?.appearance || 'system') === id;
                   return (
@@ -133,20 +137,20 @@ export default function OnboardingFlow({
                       <div className="theme-preview">
                         {preview === 'split' ? (
                           <>
-                            <div style={{ flex: 1, background: '#f7f5f0', padding: 8, display: 'flex', flexDirection: 'column', gap: 4 }}>
-                              <div style={{ width: '65%', height: 2, background: '#141413' }} />
-                              <div style={{ width: '45%', height: 1, background: 'rgba(20,20,19,0.35)' }} />
+                            <div style={{ flex: 1, background: '#ffffff', padding: 8, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                              <div style={{ width: '65%', height: 2, background: '#1d1d1f' }} />
+                              <div style={{ width: '45%', height: 1, background: 'rgba(29,29,31,0.32)' }} />
                             </div>
-                            <div style={{ flex: 1, background: '#161513', padding: 8, display: 'flex', flexDirection: 'column', gap: 4 }}>
-                              <div style={{ width: '65%', height: 2, background: '#f2efe9' }} />
-                              <div style={{ width: '45%', height: 1, background: 'rgba(242,239,233,0.35)' }} />
+                            <div style={{ flex: 1, background: '#1c1c1e', padding: 8, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                              <div style={{ width: '65%', height: 2, background: '#f5f5f7' }} />
+                              <div style={{ width: '45%', height: 1, background: 'rgba(245,245,247,0.32)' }} />
                             </div>
                           </>
                         ) : (
                           <div
                             style={{
                               flex: 1,
-                              background: preview === 'light' ? '#f7f5f0' : '#161513',
+                              background: preview === 'light' ? '#ffffff' : '#1c1c1e',
                               padding: 10,
                               display: 'flex',
                               flexDirection: 'column',
@@ -154,13 +158,13 @@ export default function OnboardingFlow({
                               gap: 5,
                             }}
                           >
-                            <div style={{ width: '48%', height: 2, background: preview === 'light' ? '#141413' : '#f2efe9' }} />
-                            <div style={{ width: '76%', height: 1, background: preview === 'light' ? 'rgba(20,20,19,0.28)' : 'rgba(242,239,233,0.28)' }} />
-                            <div style={{ width: '62%', height: 1, background: preview === 'light' ? 'rgba(20,20,19,0.28)' : 'rgba(242,239,233,0.28)' }} />
+                            <div style={{ width: '48%', height: 2, background: preview === 'light' ? '#1d1d1f' : '#f5f5f7' }} />
+                            <div style={{ width: '76%', height: 1, background: preview === 'light' ? 'rgba(29,29,31,0.28)' : 'rgba(245,245,247,0.28)' }} />
+                            <div style={{ width: '62%', height: 1, background: preview === 'light' ? 'rgba(29,29,31,0.28)' : 'rgba(245,245,247,0.28)' }} />
                           </div>
                         )}
                       </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.84rem', fontWeight: 500 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.83rem', fontWeight: 500 }}>
                         <Icon size={15} weight="light" />
                         <span>{label}</span>
                       </div>
@@ -173,14 +177,13 @@ export default function OnboardingFlow({
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  gap: 12,
-                  padding: '10px 14px',
-                  borderRadius: 'var(--r-sm)',
+                  gap: 10,
+                  padding: '8px 12px',
+                  borderRadius: 'var(--r-md)',
                   background: 'var(--bg-input)',
-                  border: '1px solid var(--hairline)',
                 }}
               >
-                <Cpu size={17} weight="light" style={{ flexShrink: 0 }} />
+                <Cpu size={16} weight="light" style={{ flexShrink: 0, color: 'var(--label-2)' }} />
                 <span className={`status-dot ${sdkStatus?.connected ? 'green' : 'amber'}`} />
                 <select
                   className="select"
@@ -206,7 +209,15 @@ export default function OnboardingFlow({
                 </button>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  paddingTop: 18,
+                  borderTop: '1px solid var(--hairline)',
+                }}
+              >
                 <button type="button" className="btn btn-ghost" onClick={onFinish}>
                   Skip
                 </button>
@@ -227,8 +238,7 @@ export default function OnboardingFlow({
               animate="animate"
               exit="exit"
               transition={STAGE_SPRING}
-              className="card"
-              style={{ display: 'flex', flexDirection: 'column', gap: 18, padding: '28px 30px' }}
+              style={{ display: 'flex', flexDirection: 'column', gap: 18, padding: '12px 0' }}
             >
               <input
                 className="spotlight-input"
@@ -249,7 +259,7 @@ export default function OnboardingFlow({
               <div style={{ position: 'relative' }}>
                 <textarea
                   className="textarea"
-                  style={{ minHeight: 148, paddingRight: 52 }}
+                  style={{ minHeight: 156, paddingRight: 52 }}
                   placeholder="How do you think it works right now? (Drop any file anywhere to attach)"
                   value={rawReasoning}
                   onChange={(e) => setRawReasoning(e.target.value)}
@@ -266,7 +276,15 @@ export default function OnboardingFlow({
 
               <AttachmentStrip attachments={attachments} onRemove={onRemoveAttachment} />
 
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  paddingTop: 18,
+                  borderTop: '1px solid var(--hairline)',
+                }}
+              >
                 <button type="button" className="btn btn-ghost" onClick={() => go(0)}>
                   <ArrowLeft size={15} weight="light" />
                   <span>Back</span>
@@ -290,14 +308,16 @@ export default function OnboardingFlow({
               animate={{ opacity: 1, rotateX: 0, scale: 1 }}
               exit={{ opacity: 0, rotateX: -6, scale: 0.97 }}
               transition={STAGE_SPRING}
-              style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
+              style={{ display: 'flex', flexDirection: 'column', gap: 20 }}
             >
-              <SandboxedCanvas title={focusArea} html={result.canvasHtml} height={310} />
+              <div style={{ height: 300, borderBottom: '1px solid var(--hairline)', overflow: 'hidden' }}>
+                <SandboxedCanvas title={focusArea} html={result.canvasHtml} height={300} />
+              </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-                <div className="card-compact" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 28, padding: '4px 0' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-                    <Crosshair size={16} weight="light" />
+                    <Crosshair size={16} weight="light" style={{ color: 'var(--label-2)' }} />
                     <span className="t-heading">Blind Spot</span>
                   </div>
                   <p className="t-body" style={{ color: 'var(--label-2)' }}>
@@ -305,18 +325,34 @@ export default function OnboardingFlow({
                   </p>
                 </div>
 
-                <div className="card-compact" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 8,
+                    paddingLeft: 28,
+                    borderLeft: '1px solid var(--hairline)',
+                  }}
+                >
                   <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-                    <Feather size={16} weight="light" />
+                    <Feather size={16} weight="light" style={{ color: 'var(--label-2)' }} />
                     <span className="t-heading">{examFormat || 'Shaped Output'}</span>
                   </div>
-                  <p className="t-prose" style={{ fontSize: '0.94rem' }}>
+                  <p className="t-prose" style={{ fontSize: '0.92rem' }}>
                     {result.shapedOutput}
                   </p>
                 </div>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  paddingTop: 18,
+                  borderTop: '1px solid var(--hairline)',
+                }}
+              >
                 <button type="button" className="btn btn-ghost" onClick={() => go(1)}>
                   <ArrowLeft size={15} weight="light" />
                   <span>Edit</span>

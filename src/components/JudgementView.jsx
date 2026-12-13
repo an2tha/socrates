@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { PaperPlaneRight, Sparkle, CheckCircle } from '@phosphor-icons/react';
 import { SPRING_POPOVER } from '../lib/springs';
@@ -37,6 +37,12 @@ export default function JudgementView({ topicTitle, examFormat, judgement, onCla
   const [answers, setAnswers] = useState({});
   const [asking, setAsking] = useState(false);
 
+  useEffect(() => {
+    setActiveAnn(judgement?.annotations?.[0] || null);
+    setQuestion('');
+    setAnswers({});
+  }, [judgement]);
+
   if (!judgement) return null;
 
   const segments = buildHighlightedSegments(judgement.essayText || '', judgement.annotations || []);
@@ -64,82 +70,135 @@ export default function JudgementView({ topicTitle, examFormat, judgement, onCla
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div className="card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
-        <div>
-          <div className="t-eyebrow">Final Judgement · {examFormat}</div>
-          <p className="t-body" style={{ marginTop: 4, maxWidth: 620 }}>
-            {judgement.overallSummary}
-          </p>
-        </div>
-        <div style={{ textAlign: 'right', flexShrink: 0 }}>
-          <div className="t-eyebrow">Rubric Anchor</div>
-          <div className="t-display" style={{ color: 'var(--accent-text)' }}>
-            {judgement.rubricScore ?? 78}
-            <span className="t-caption" style={{ fontSize: '0.85rem' }}>
-              /100
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* Legend */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-        <span className="t-caption">Hover or click any highlight to inspect its reasoning trace:</span>
-        <span className="hl-span cyan t-caption" style={{ color: 'var(--label)' }}>
-          Clarity / Logic Link
-        </span>
-        <span className="hl-span yellow t-caption" style={{ color: 'var(--label)' }}>
-          Missing Reasoning Trace
-        </span>
-        <span className="hl-span pink t-caption" style={{ color: 'var(--label)' }}>
-          Rubric / Format Gap
-        </span>
-      </div>
-
-      <div style={{ display: 'grid', gridTemplateColumns: '1.35fr 1fr', gap: 18, alignItems: 'start' }}>
-        {/* Annotated essay desk */}
-        <div className="card">
-          <div className="essay-surface">
-            {segments.map((seg, i) =>
-              seg.ann ? (
-                <span
-                  key={seg.ann.id || i}
-                  tabIndex={0}
-                  role="button"
-                  className={`hl-span ${seg.ann.color || 'yellow'} ${activeAnn?.id === seg.ann.id ? 'selected' : ''}`}
-                  onMouseEnter={() => setActiveAnn(seg.ann)}
-                  onClick={() => setActiveAnn(seg.ann)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      setActiveAnn(seg.ann);
-                    }
-                  }}
-                >
-                  {seg.text}
-                </span>
-              ) : (
-                <span key={i}>{seg.text}</span>
-              )
+    <div
+      style={{
+        height: '100%',
+        minHeight: 0,
+        display: 'grid',
+        gridTemplateColumns: '3fr 2fr',
+        overflow: 'hidden',
+      }}
+    >
+      {/* Left (60%): Clean essay surface + quiet score badge */}
+      <div
+        style={{
+          height: '100%',
+          minHeight: 0,
+          overflowY: 'auto',
+          borderRight: '1px solid var(--hairline)',
+          padding: '24px 32px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 18,
+        }}
+      >
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'flex-start',
+            justifyContent: 'space-between',
+            gap: 16,
+            paddingBottom: 16,
+            borderBottom: '1px solid var(--hairline)',
+          }}
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
+            {examFormat && <span className="t-caption">{examFormat}</span>}
+            {judgement.overallSummary && (
+              <p className="t-body" style={{ color: 'var(--label-2)', maxWidth: 560 }}>
+                {judgement.overallSummary}
+              </p>
             )}
           </div>
+
+          <div
+            style={{
+              flexShrink: 0,
+              display: 'inline-flex',
+              alignItems: 'baseline',
+              gap: 3,
+              padding: '5px 11px',
+              borderRadius: 999,
+              background: 'var(--accent-tint)',
+              color: 'var(--accent-text)',
+              fontVariantNumeric: 'tabular-nums',
+            }}
+          >
+            <span style={{ fontSize: '1.05rem', fontWeight: 600, letterSpacing: '-0.02em' }}>
+              {judgement.rubricScore ?? 78}
+            </span>
+            <span style={{ fontSize: '0.74rem', opacity: 0.8 }}>/100</span>
+          </div>
         </div>
 
-        {/* Floating translucent popover inspector */}
+        {/* Quiet highlight legend */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <span className="hl-span cyan t-caption" style={{ color: 'var(--label)', cursor: 'default' }}>
+            Clarity / Logic Link
+          </span>
+          <span className="hl-span yellow t-caption" style={{ color: 'var(--label)', cursor: 'default' }}>
+            Missing Reasoning Trace
+          </span>
+          <span className="hl-span pink t-caption" style={{ color: 'var(--label)', cursor: 'default' }}>
+            Rubric / Format Gap
+          </span>
+        </div>
+
+        {/* Annotated essay surface */}
+        <div className="essay-surface" style={{ paddingBottom: 24 }}>
+          {segments.map((seg, i) =>
+            seg.ann ? (
+              <span
+                key={seg.ann.id || i}
+                tabIndex={0}
+                role="button"
+                className={`hl-span ${seg.ann.color || 'yellow'} ${activeAnn?.id === seg.ann.id ? 'selected' : ''}`}
+                onMouseEnter={() => setActiveAnn(seg.ann)}
+                onClick={() => setActiveAnn(seg.ann)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setActiveAnn(seg.ann);
+                  }
+                }}
+              >
+                {seg.text}
+              </span>
+            ) : (
+              <span key={i}>{seg.text}</span>
+            )
+          )}
+        </div>
+      </div>
+
+      {/* Right (40%): Floating translucent inspector */}
+      <div
+        style={{
+          height: '100%',
+          minHeight: 0,
+          overflowY: 'auto',
+          padding: '24px',
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'flex-start',
+        }}
+      >
         <AnimatePresence mode="wait">
-          {activeAnn && (
+          {activeAnn ? (
             <motion.div
               key={activeAnn.id}
               initial={{ opacity: 0, y: 6, scale: 0.985 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -4, scale: 0.985 }}
               transition={SPRING_POPOVER}
-              className="judgement-popover"
-              style={{ position: 'sticky', top: 72, display: 'flex', flexDirection: 'column', gap: 12 }}
+              className="floating-inspector"
+              style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                <span className={`hl-span ${activeAnn.color || 'yellow'} t-caption`} style={{ color: 'var(--label)', fontWeight: 600 }}>
+                <span
+                  className={`hl-span ${activeAnn.color || 'yellow'} t-caption`}
+                  style={{ color: 'var(--label)', fontWeight: 600, cursor: 'default' }}
+                >
                   {activeAnn.category}
                 </span>
                 <span className="t-caption">Margin Note</span>
@@ -157,8 +216,9 @@ export default function JudgementView({ topicTitle, examFormat, judgement, onCla
                   gap: 4,
                 }}
               >
-                <span className="t-eyebrow" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                  <Sparkle size={13} weight="light" /> Feasible Reasoning Trace
+                <span className="t-caption" style={{ fontWeight: 600, color: 'var(--label-2)', display: 'flex', alignItems: 'center', gap: 5 }}>
+                  <Sparkle size={13} weight="light" />
+                  <span>Reasoning Trace</span>
                 </span>
                 <p className="t-body" style={{ fontSize: '0.84rem' }}>
                   {activeAnn.feasibleReasoningTrace}
@@ -176,8 +236,12 @@ export default function JudgementView({ topicTitle, examFormat, judgement, onCla
                     gap: 4,
                   }}
                 >
-                  <span className="t-caption" style={{ color: 'var(--status-green)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 5 }}>
-                    <CheckCircle size={13} weight="light" /> Why this was flagged
+                  <span
+                    className="t-caption"
+                    style={{ color: 'var(--status-green)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 5 }}
+                  >
+                    <CheckCircle size={13} weight="light" />
+                    <span>Why Socrates flagged this</span>
                   </span>
                   <p className="t-body" style={{ fontSize: '0.83rem' }}>
                     {answers[activeAnn.id].answer}
@@ -189,15 +253,24 @@ export default function JudgementView({ topicTitle, examFormat, judgement, onCla
                 <input
                   className="input"
                   style={{ padding: '7px 10px', fontSize: '0.82rem' }}
-                  placeholder="Ask why Socratez chose this…"
+                  placeholder="Ask why Socrates flagged this…"
                   value={question}
                   onChange={(e) => setQuestion(e.target.value)}
                 />
-                <button type="submit" className="btn btn-primary btn-icon" disabled={asking || !question.trim()} aria-label="Ask why">
+                <button
+                  type="submit"
+                  className="btn btn-primary btn-icon"
+                  disabled={asking || !question.trim()}
+                  aria-label="Ask Socrates"
+                >
                   <PaperPlaneRight size={14} weight="light" />
                 </button>
               </form>
             </motion.div>
+          ) : (
+            <div style={{ padding: '16px 4px' }}>
+              <p className="t-caption">Select any highlighted passage to inspect its reasoning trace.</p>
+            </div>
           )}
         </AnimatePresence>
       </div>

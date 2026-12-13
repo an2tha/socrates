@@ -99,7 +99,7 @@ function createWindow() {
     height: 820,
     minWidth: 860,
     minHeight: 600,
-    title: 'Socratez',
+    title: 'Socrates',
     ...(isMac
       ? {
           titleBarStyle: 'hiddenInset',
@@ -108,7 +108,7 @@ function createWindow() {
           visualEffectState: 'followWindow',
         }
       : {}),
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#161513' : '#f7f5f0',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#1c1c1e' : '#ffffff',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,

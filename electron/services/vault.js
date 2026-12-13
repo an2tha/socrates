@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const { LocalVectorStore } = require('./vectorStore');
 
-const DEFAULT_AGENT_INSTRUCTIONS = `# Socratez Agent Instructions
+const DEFAULT_AGENT_INSTRUCTIONS = `# Socrates Agent Instructions
 
 ## Core Principle
 - Goal: Maximum learning for minimum effort. **Struggle is always required.**
@@ -15,7 +15,7 @@ const DEFAULT_AGENT_INSTRUCTIONS = `# Socratez Agent Instructions
 - When judging exam outputs (Abitur, TMS, SAT, essays), separate conceptual reasoning gaps from format/rubric gaps.
 `;
 
-const DEFAULT_LEARNING_PLAN = `# Socratez Learning Plan
+const DEFAULT_LEARNING_PLAN = `# Socrates Learning Plan
 
 ## Current Focus
 - Complete onboarding baseline and map initial reasoning traces.

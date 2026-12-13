@@ -97,44 +97,71 @@ function buildInteractiveCanvasHtml(title, conceptA, conceptB, misconception) {
 <meta charset="utf-8" />
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
+  html, body {
+    height: 100%;
+    width: 100%;
+    overflow: hidden;
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
     background: transparent;
-    color: #141413;
-    padding: 14px 16px;
+    color: #1d1d1f;
     user-select: none;
   }
   @media (prefers-color-scheme: dark) {
-    body { color: #f2efe9; }
-    .note { color: #a8a39a; }
-    button { border-color: rgba(242,239,233,0.22); }
-    button.active { background: #f2efe9; color: #161513; border-color: #f2efe9; }
+    body { color: #f5f5f7; }
+    .note { color: #98989d; }
+    .seg { background: rgba(255,255,255,0.08); }
+    .seg button { color: #98989d; }
+    .seg button.active { background: #2c2c2e; color: #f5f5f7; }
   }
-  .wrap { display: flex; flex-direction: column; gap: 12px; }
-  .bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  .title { font-family: "New York", "Iowan Old Style", Georgia, serif; font-size: 14px; font-weight: 600; }
-  .controls { display: flex; gap: 6px; }
-  button {
-    font: inherit; font-size: 11.5px; font-weight: 500; padding: 4px 10px;
-    border-radius: 4px; border: 1px solid rgba(20,20,19,0.22);
-    background: transparent; color: inherit; cursor: pointer;
+  .stage {
+    position: relative;
+    height: 100%;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
   }
-  button.active { background: #141413; color: #fbfaf7; border-color: #141413; }
-  canvas { width: 100%; height: 220px; border-radius: 4px; border: 1px solid rgba(120,115,105,0.24); display: block; }
-  .note { font-family: "New York", Georgia, serif; font-size: 13px; line-height: 1.5; color: #57544e; }
+  .seg {
+    position: absolute;
+    top: 12px;
+    right: 16px;
+    display: inline-flex;
+    padding: 2px;
+    border-radius: 7px;
+    background: rgba(0,0,0,0.055);
+    gap: 2px;
+    z-index: 2;
+  }
+  .seg button {
+    font: inherit; font-size: 11.5px; font-weight: 500; padding: 3px 9px;
+    border-radius: 5px; border: none; background: transparent; color: #6e6e73; cursor: pointer;
+  }
+  .seg button.active {
+    background: #ffffff; color: #1d1d1f; font-weight: 600;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+  }
+  canvas { width: 100%; height: 100%; display: block; }
+  .note {
+    position: absolute;
+    bottom: 12px;
+    left: 20px;
+    right: 20px;
+    text-align: center;
+    font-size: 12px;
+    color: #6e6e73;
+    pointer-events: none;
+  }
 </style>
 </head>
 <body>
-  <div class="wrap">
-    <div class="bar">
-      <span class="title">${safeTitle}</span>
-      <div class="controls">
-        <button id="btn-solid" class="active">Trace</button>
-        <button id="btn-gap">Gap</button>
-      </div>
+  <div class="stage">
+    <div class="seg">
+      <button id="btn-solid" class="active">Trace</button>
+      <button id="btn-gap">Gap</button>
     </div>
-    <canvas id="c" width="640" height="220"></canvas>
-    <p id="caption" class="note">Select a node to inspect how "${safeA}" connects to "${safeB}".</p>
+    <canvas id="c" width="840" height="280"></canvas>
+    <p id="caption" class="note">Click any node to inspect the link between ${safeA} and ${safeB}.</p>
   </div>
   <script>
     const canvas = document.getElementById('c');
@@ -145,19 +172,17 @@ function buildInteractiveCanvasHtml(title, conceptA, conceptB, misconception) {
     let selected = 1;
 
     const nodes = [
-      { x: 110, y: 112, r: 44, label: ${JSON.stringify(safeA.slice(0, 22))}, detail: 'Premise: establish the governing mechanism first.' },
-      { x: 320, y: 112, r: 46, label: 'Causal Bridge', detail: 'Intermediate trace: the link most often skipped.' },
-      { x: 530, y: 112, r: 44, label: ${JSON.stringify(safeB.slice(0, 22))}, detail: 'Conclusion: valid only when backed by the causal bridge.' },
+      { x: 170, y: 135, r: 44, label: ${JSON.stringify(safeA.slice(0, 20))}, detail: 'Premise: establish the governing mechanism first.' },
+      { x: 420, y: 135, r: 48, label: 'Causal Bridge', detail: 'Intermediate trace: the step most often skipped.' },
+      { x: 670, y: 135, r: 44, label: ${JSON.stringify(safeB.slice(0, 20))}, detail: 'Outcome: valid only when backed by the causal bridge.' },
     ];
 
     function draw() {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.fillStyle = dark ? '#1d1c19' : '#fbfaf7';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      ctx.lineWidth = mode === 'solid' ? 2.4 : 1.3;
+      ctx.lineWidth = mode === 'solid' ? 2.2 : 1.4;
       ctx.setLineDash(mode === 'solid' ? [] : [5, 5]);
-      ctx.strokeStyle = mode === 'solid' ? (dark ? '#f2efe9' : '#141413') : (dark ? '#f59cbc' : '#b83d6b');
+      ctx.strokeStyle = mode === 'solid' ? (dark ? 'rgba(245,245,247,0.45)' : 'rgba(29,29,31,0.35)') : (dark ? '#f59cbc' : '#b83d6b');
 
       ctx.beginPath();
       ctx.moveTo(nodes[0].x + nodes[0].r, nodes[0].y);
@@ -168,12 +193,10 @@ function buildInteractiveCanvasHtml(title, conceptA, conceptB, misconception) {
       ctx.setLineDash([]);
 
       if (mode === 'gap') {
-        ctx.fillStyle = dark ? 'rgba(232, 126, 164, 0.24)' : 'rgba(244, 168, 194, 0.42)';
-        ctx.fillRect(205, 22, 230, 28);
-        ctx.fillStyle = dark ? '#f2efe9' : '#141413';
-        ctx.font = 'italic 12px Georgia, serif';
+        ctx.fillStyle = dark ? '#f59cbc' : '#b83d6b';
+        ctx.font = '500 12px -apple-system, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(${JSON.stringify(safeM.slice(0, 32))}, 320, 40);
+        ctx.fillText(${JSON.stringify(safeM.slice(0, 40))}, 420, 56);
       }
 
       nodes.forEach((n, idx) => {
@@ -181,15 +204,15 @@ function buildInteractiveCanvasHtml(title, conceptA, conceptB, misconception) {
         ctx.beginPath();
         ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
         ctx.fillStyle = active
-          ? (dark ? '#f2efe9' : '#141413')
-          : (dark ? '#161513' : '#f7f5f0');
+          ? (dark ? '#f5f5f7' : '#1d1d1f')
+          : (dark ? '#262629' : '#f5f5f7');
         ctx.fill();
-        ctx.lineWidth = active ? 2 : 1.1;
-        ctx.strokeStyle = dark ? 'rgba(242,239,233,0.45)' : 'rgba(20,20,19,0.45)';
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = active ? 'transparent' : (dark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.10)');
         ctx.stroke();
 
-        ctx.fillStyle = active ? (dark ? '#161513' : '#fbfaf7') : (dark ? '#f2efe9' : '#141413');
-        ctx.font = '600 11.5px Georgia, serif';
+        ctx.fillStyle = active ? (dark ? '#1c1c1e' : '#ffffff') : (dark ? '#f5f5f7' : '#1d1d1f');
+        ctx.font = '500 12px -apple-system, sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText(n.label, n.x, n.y + 4);
       });
@@ -200,7 +223,7 @@ function buildInteractiveCanvasHtml(title, conceptA, conceptB, misconception) {
       const x = (e.clientX - rect.left) * (canvas.width / rect.width);
       const y = (e.clientY - rect.top) * (canvas.height / rect.height);
       nodes.forEach((n, idx) => {
-        if (Math.hypot(x - n.x, y - n.y) <= n.r + 6) {
+        if (Math.hypot(x - n.x, y - n.y) <= n.r + 8) {
           selected = idx;
           caption.textContent = n.detail;
           draw();
@@ -212,7 +235,7 @@ function buildInteractiveCanvasHtml(title, conceptA, conceptB, misconception) {
       mode = 'solid';
       document.getElementById('btn-solid').classList.add('active');
       document.getElementById('btn-gap').classList.remove('active');
-      caption.textContent = 'Solid trace: premise connects explicitly through the causal bridge.';
+      caption.textContent = 'Solid trace: premise connects through the causal bridge.';
       draw();
     };
     document.getElementById('btn-gap').onclick = () => {
@@ -290,7 +313,7 @@ class AntigravityService {
 
   async analyzeOnboarding({ focusArea, examFormat, rawReasoning, attachments = [], model, effort, agentInstructions }) {
     const targetLabel = examFormat || 'Structured Response';
-    const prompt = `You are Socratez, a Socratic tutor whose goal is maximum learning for minimum effort while preserving productive struggle.
+    const prompt = `You are Socrates, a Socratic tutor whose goal is maximum learning for minimum effort while preserving productive struggle.
 The learner is onboarding.
 Focus area: ${focusArea}
 Target format / rubric: ${targetLabel}
@@ -368,7 +391,7 @@ Return a JSON object with:
   }
 
   async researchTopic({ title, examFormat, rubric, attachments = [], memoryContext, model, effort, agentInstructions }) {
-    const prompt = `You are Socratez. Research the topic "${title}" for a learner targeting "${examFormat || 'Deep Mastery'}".
+    const prompt = `You are Socrates. Research the topic "${title}" for a learner targeting "${examFormat || 'Deep Mastery'}".
 Constraints / Rubric: ${rubric || 'Standard conceptual mastery + clear causal reasoning'}
 Relevant prior learner memory: ${memoryContext || 'None yet'}${formatAttachments(attachments)}
 
@@ -460,7 +483,7 @@ Include exactly 3 steps.`;
   }
 
   async evaluateCheckpoint({ topicTitle, stepTitle, checkpointPrompt, expectedTrace, userTrace, attachments = [], model, effort, agentInstructions }) {
-    const prompt = `You are Socratez evaluating a learner's reasoning trace. Struggle is required—do NOT hand over the answer if they missed a step; nudge them clearly.
+    const prompt = `You are Socrates evaluating a learner's reasoning trace. Struggle is required—do NOT hand over the answer if they missed a step; nudge them clearly.
 Topic: ${topicTitle}
 Step: ${stepTitle}
 Question: ${checkpointPrompt}
@@ -501,7 +524,7 @@ Return JSON:
   }
 
   async shapeOutput({ topicTitle, examFormat, rubric, rawTrace, attachments = [], model, effort, agentInstructions }) {
-    const prompt = `You are Socratez in Output-Shaping mode.
+    const prompt = `You are Socrates in Output-Shaping mode.
 Transform the learner's raw reasoning trace into a clean response conforming to "${examFormat || 'Structured Response'}" without inventing concepts they didn't reason through (flag gaps instead).
 Topic: ${topicTitle}
 Rubric: ${rubric || 'Clear thesis, causal proof, boundary condition'}
@@ -533,7 +556,7 @@ Return JSON:
   }
 
   async judgeEssay({ topicTitle, examFormat, rubric, essayText, attachments = [], model, effort, agentInstructions }) {
-    const prompt = `You are Socratez performing Final Judgement on a learner's written response.
+    const prompt = `You are Socrates performing Final Judgement on a learner's written response.
 Topic: ${topicTitle}
 Format: ${examFormat || 'Essay'}
 Rubric: ${rubric || 'Conceptual accuracy, explicit causal reasoning traces, format alignment'}
@@ -609,7 +632,7 @@ Return JSON:
   }
 
   async clarifyAnnotation({ topicTitle, quote, suggestion, feasibleReasoningTrace, question, model, effort, agentInstructions }) {
-    const prompt = `You are Socratez answering a learner's inline hover-box question about why you highlighted a span in their essay.
+    const prompt = `You are Socrates answering a learner's inline hover-box question about why you highlighted a span in their essay.
 Topic: ${topicTitle}
 Highlighted quote: "${quote}"
 Your suggestion: ${suggestion}
@@ -637,7 +660,7 @@ Return JSON:
     const weakEdges = (graph.edges || []).filter((e) => e.weight < 0.45);
     const weakNodes = (graph.nodes || []).filter((n) => n.confidence < 0.5);
 
-    const prompt = `You are Socratez running your background Rumination Loop.
+    const prompt = `You are Socrates running your background Rumination Loop.
 Review the learner's hard performance metrics, weak graph traces, and recent session gists.
 Update the plain-Markdown agent instructions and learning plan—anchored to hard metrics so you NEVER soften struggle just to please the learner.
 

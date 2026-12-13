@@ -8,6 +8,9 @@ import {
   GearSix,
   SidebarSimple,
   Sparkle,
+  Stack,
+  PenNib,
+  Scales,
 } from '@phosphor-icons/react';
 import StartupSplash from './components/StartupSplash';
 import OnboardingFlow from './components/OnboardingFlow';
@@ -49,6 +52,7 @@ export default function App() {
 
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [view, setView] = useState('classroom');
+  const [classroomTab, setClassroomTab] = useState('board');
   const [activeTopicId, setActiveTopicId] = useState(null);
   const [newTopicOpen, setNewTopicOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -198,6 +202,7 @@ export default function App() {
     setTopics(res.topics);
     setGraph(res.graph);
     setActiveTopicId(res.topic.id);
+    setClassroomTab('board');
     setView('classroom');
     if (res.vectors) setRumination((prev) => ({ ...(prev || {}), vectors: res.vectors }));
   }
@@ -284,6 +289,7 @@ export default function App() {
                     className={`nav-item ${view === 'classroom' && activeTopic?.id === t.id ? 'active' : ''}`}
                     onClick={() => {
                       setActiveTopicId(t.id);
+                      setClassroomTab('board');
                       setView('classroom');
                     }}
                   >
@@ -305,7 +311,7 @@ export default function App() {
 
           <main className="main-pane">
             <header className="toolbar">
-              <div className="toolbar-left" style={{ paddingLeft: !profile?.onboarded || !sidebarOpen ? 68 : 0 }}>
+              <div className="toolbar-left" style={{ paddingLeft: !profile?.onboarded || !sidebarOpen ? 68 : 0, minWidth: 0 }}>
                 {profile?.onboarded && (
                   <button
                     type="button"
@@ -317,7 +323,52 @@ export default function App() {
                     <SidebarSimple size={17} weight="light" />
                   </button>
                 )}
+                <span
+                  style={{
+                    fontSize: '0.84rem',
+                    fontWeight: 600,
+                    letterSpacing: '-0.01em',
+                    color: 'var(--label)',
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    maxWidth: 260,
+                  }}
+                >
+                  {!profile?.onboarded
+                    ? 'Socrates'
+                    : view === 'classroom'
+                      ? activeTopic?.title || 'Classroom'
+                      : view === 'graph'
+                        ? 'Knowledge Graph'
+                        : 'Memory'}
+                </span>
               </div>
+
+              {profile?.onboarded && view === 'classroom' && activeTopic && (
+                <div className="toolbar-center">
+                  <div className="segmented" role="tablist" aria-label="Station">
+                    {[
+                      { id: 'board', label: 'Board', Icon: Stack },
+                      { id: 'brief', label: 'Brief', Icon: BookOpen },
+                      { id: 'practice', label: 'Shape', Icon: PenNib },
+                      { id: 'judgement', label: 'Judge', Icon: Scales },
+                    ].map(({ id, label, Icon }) => (
+                      <button
+                        key={id}
+                        type="button"
+                        role="tab"
+                        aria-selected={classroomTab === id}
+                        className={classroomTab === id ? 'active' : ''}
+                        onClick={() => setClassroomTab(id)}
+                      >
+                        <Icon size={14} weight="light" />
+                        <span>{label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <div className="toolbar-right">
                 <span
@@ -352,7 +403,7 @@ export default function App() {
                 onFinish={handleFinishOnboarding}
               />
             ) : (
-              <div className="content-scroll stage-3d">
+              <div className="workspace-body stage-3d">
                 <AnimatePresence mode="wait">
                   {view === 'classroom' && (
                     <motion.div
@@ -361,10 +412,13 @@ export default function App() {
                       animate={{ opacity: 1, rotateX: 0, scale: 1 }}
                       exit={{ opacity: 0, rotateX: -4, scale: 0.985 }}
                       transition={VIEW_SPRING}
+                      style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
                     >
                       {activeTopic ? (
                         <TopicClassroom
                           topic={activeTopic}
+                          tab={classroomTab}
+                          onTabChange={setClassroomTab}
                           whisperStatus={whisperStatus}
                           attachments={attachments}
                           onRemoveAttachment={handleRemoveAttachment}
@@ -375,29 +429,27 @@ export default function App() {
                           onClarifyAnnotation={(payload) => window.socratez.clarifyAnnotation(payload)}
                         />
                       ) : (
-                        <div className="classroom-container">
-                          <div
-                            className="card"
-                            style={{
-                              padding: '72px 28px',
-                              display: 'flex',
-                              flexDirection: 'column',
-                              alignItems: 'center',
-                              gap: 18,
-                            }}
+                        <div
+                          style={{
+                            flex: 1,
+                            display: 'flex',
+                            flexDirection: 'column',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: 16,
+                            padding: 32,
+                          }}
+                        >
+                          <Sparkle size={26} weight="light" style={{ color: 'var(--label-3)' }} />
+                          <p className="t-caption">Start a topic to begin a Socratic session.</p>
+                          <button
+                            type="button"
+                            className="btn btn-primary"
+                            onClick={() => setNewTopicOpen(true)}
                           >
-                            <div className="research-orb">
-                              <Sparkle size={22} weight="light" />
-                            </div>
-                            <button
-                              type="button"
-                              className="btn btn-primary"
-                              onClick={() => setNewTopicOpen(true)}
-                            >
-                              <Plus size={15} weight="light" />
-                              <span>New Topic</span>
-                            </button>
-                          </div>
+                            <Plus size={15} weight="light" />
+                            <span>New Topic</span>
+                          </button>
                         </div>
                       )}
                     </motion.div>
@@ -410,6 +462,7 @@ export default function App() {
                       animate={{ opacity: 1, rotateX: 0, scale: 1 }}
                       exit={{ opacity: 0, rotateX: -4, scale: 0.985 }}
                       transition={VIEW_SPRING}
+                      style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
                     >
                       <KnowledgeGraphView graph={graph} onNewTopic={() => setNewTopicOpen(true)} />
                     </motion.div>
@@ -422,6 +475,7 @@ export default function App() {
                       animate={{ opacity: 1, rotateX: 0, scale: 1 }}
                       exit={{ opacity: 0, rotateX: -4, scale: 0.985 }}
                       transition={VIEW_SPRING}
+                      style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
                     >
                       <RuminationView
                         profile={profile}
