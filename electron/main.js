@@ -280,12 +280,54 @@ function registerIpc() {
 
     // Strengthen or keep thin trace in graph based on verdict
     const topic = vault.getTopic(payload.topicId);
+    let insertedCount = 0;
+    let insertedFirstIndex = null;
     if (topic) {
+      if (
+        res.remediationMode === 'insert_chunks' &&
+        Array.isArray(res.insertedChunks) &&
+        res.insertedChunks.length > 0
+      ) {
+        topic.steps = Array.isArray(topic.steps) ? topic.steps : [];
+        const currentIdx = topic.steps.findIndex((s) => s.id === payload.stepId);
+        const insertIdx = currentIdx >= 0 ? currentIdx + 1 : topic.steps.length;
+        const stamp = Date.now().toString(36);
+        const newSteps = res.insertedChunks.slice(0, 2).map((chunk, i) => {
+          const rawDiagram = chunk && chunk.diagram;
+          const diagram =
+            rawDiagram &&
+            (Array.isArray(rawDiagram.elements) ||
+              (typeof rawDiagram.svgMarkup === 'string' && rawDiagram.svgMarkup.trim()))
+              ? {
+                  viewBox: rawDiagram.viewBox || '0 0 840 280',
+                  ...(typeof rawDiagram.svgMarkup === 'string' && rawDiagram.svgMarkup.trim()
+                    ? { svgMarkup: rawDiagram.svgMarkup }
+                    : {}),
+                  elements: Array.isArray(rawDiagram.elements) ? rawDiagram.elements : [],
+                }
+              : null;
+          return {
+            id: `remedial-${stamp}-${i}`,
+            title: chunk?.title || `Remedial Step ${i + 1}`,
+            explanation: chunk?.explanation || '',
+            checkpointPrompt: chunk?.checkpointPrompt || '',
+            expectedTrace: chunk?.expectedTrace || '',
+            diagram,
+            isRemedial: true,
+            parentStepId: payload.stepId,
+          };
+        });
+        topic.steps.splice(insertIdx, 0, ...newSteps);
+        insertedCount = newSteps.length;
+        insertedFirstIndex = insertIdx;
+      }
+
       topic.checkpoints = {
         ...(topic.checkpoints || {}),
         [payload.stepId]: {
           userTrace: payload.userTrace,
           ...res,
+          ...(insertedCount > 0 ? { insertedCount, insertedFirstIndex } : {}),
           updatedAt: new Date().toISOString(),
         },
       };
@@ -312,7 +354,12 @@ function registerIpc() {
       ],
     });
 
-    return { ...res, graph, topics: vault.listTopics() };
+    return {
+      ...res,
+      ...(insertedCount > 0 ? { insertedCount, insertedFirstIndex } : {}),
+      graph,
+      topics: vault.listTopics(),
+    };
   });
 
   ipcMain.handle('socratez:shape-output', async (_e, payload) => {

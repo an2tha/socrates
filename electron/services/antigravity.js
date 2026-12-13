@@ -852,6 +852,22 @@ Return JSON:
   "missingTrace": "Specific intermediate trace still weak or missing (empty string if strong)",
   "followUpNudge": "One short conversational nudge",
   "confidenceDelta": 0.15,
+  "remediationMode": "revise|insert_chunks",
+  "insertedChunks": [
+    {
+      "title": "Short title",
+      "explanation": "1 crisp sentence (max 25 words) explaining the missing reasoning step",
+      "checkpointPrompt": "1 surgical check question",
+      "expectedTrace": "Key reasoning step",
+      "diagram": {
+        "viewBox": "0 0 840 280",
+        "svgMarkup": "<g stroke=\"currentColor\" fill=\"none\" stroke-width=\"2\"><!-- optional domain-specific SVG primitives inside x:20..820 y:16..264 --></g>",
+        "elements": [
+          { "id": "e1", "type": "box", "x": 60, "y": 90, "w": 180, "h": 64, "label": "Short Label", "sublabel": "optional tiny tag", "role": "primary|accent|muted" }
+        ]
+      }
+    }
+  ],
   "boardDiff": {
     "elementUpdates": {
       "<elementId>": { "status": "reinforced|corrected|removed", "label": "optional updated concise label" }
@@ -869,11 +885,23 @@ Return JSON:
       "note": "Short 3-6 word direct whiteboard callout pointing at that element"
     }
   }
-}`;
+}
+
+Remediation rules:
+- Use "remediationMode": "revise" and "insertedChunks": [] whenever verdict is "strong", OR when the learner just needs a quick nudge on the current board.
+- Use "remediationMode": "insert_chunks" ONLY when verdict is "partial" or "gap" AND the learner's incomplete trace reveals a specific missing sub-concept or mechanism that deserves 1 to 2 dedicated remedial micro-chunks.
+- When "remediationMode" is "insert_chunks", populate "insertedChunks" with 1 to 2 ultra-tiny atomic micro-chunks matching the exact schema above (clean SVG primitives inside x:20..820 y:16..264 with no scripts/event handlers, and/or non-overlapping box/circle/path/text elements inside x:30..810 y:24..256).`;
 
     try {
       const data = await this.promptJson({ prompt, model, effort, systemContext: agentInstructions });
-      return { source: 'antigravity', ...data };
+      const canInsert =
+        data.verdict !== 'strong' &&
+        data.remediationMode === 'insert_chunks' &&
+        Array.isArray(data.insertedChunks) &&
+        data.insertedChunks.length > 0;
+      const remediationMode = canInsert ? 'insert_chunks' : 'revise';
+      const insertedChunks = canInsert ? data.insertedChunks.slice(0, 2) : [];
+      return { source: 'antigravity', ...data, remediationMode, insertedChunks };
     } catch (err) {
       console.error('[Socrates Antigravity fallback]', err.message);
       const len = userTrace.trim().split(/\s+/).length;
@@ -940,6 +968,8 @@ Return JSON:
         missingTrace: verdict === 'strong' ? '' : expectedTrace || 'Explicit intermediate causal step',
         followUpNudge: `What single piece of evidence would disprove your trace for ${stepTitle}?`,
         confidenceDelta: verdict === 'strong' ? 0.2 : 0.1,
+        remediationMode: 'revise',
+        insertedChunks: [],
         boardDiff,
       };
     }

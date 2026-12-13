@@ -222,6 +222,7 @@ export default function WhiteboardStage({
   liveUpdate = null,
   checkpoint = null,
   isMastered = false,
+  isRemedial = false,
   onReplay,
 }) {
   const rawUid = useId();
@@ -348,9 +349,15 @@ export default function WhiteboardStage({
   const pointerTint = pointerTone === 'green' ? diffColors.greenTint : diffColors.orangeTint;
 
   // Compute pointer pill & curved arrow path coordinates
-  const pointerPillWidth = 228;
+  const pointerPillWidth = Math.min(
+    Math.max(200, vb.width - 12),
+    Math.min(320, Math.max(200, Math.ceil(pointerNote.length * 7.8 + 36)))
+  );
   const pointerNoteX = pointerGeo
-    ? Math.max(vb.x + 6, Math.min(pointerGeo.cx - pointerPillWidth / 2, vb.x + vb.width - pointerPillWidth - 6))
+    ? Math.max(
+        vb.x + 6,
+        Math.min(pointerGeo.cx - pointerPillWidth / 2, vb.x + vb.width - pointerPillWidth - 6)
+      )
     : vb.x;
   const pointerNoteY = vb.y - 58;
   const pointerAnchorX = pointerNoteX + pointerPillWidth / 2;
@@ -903,7 +910,7 @@ export default function WhiteboardStage({
         </button>
       )}
 
-      {/* Cartoon Thought Bubble for User's Reasoning Trace (upper-right) */}
+      {/* Cartoon Thought Bubble for User's Reasoning Trace (bottom-left) */}
       <AnimatePresence>
         {hasUserTrace && (
           <motion.div
@@ -916,14 +923,14 @@ export default function WhiteboardStage({
             onMouseLeave={() => setBubbleExpanded(false)}
             onFocus={() => setBubbleExpanded(true)}
             onBlur={() => setBubbleExpanded(false)}
-            initial={{ opacity: 0, scale: 0.86, y: -6 }}
+            initial={{ opacity: 0, scale: 0.86, y: 6 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.88, y: -6 }}
+            exit={{ opacity: 0, scale: 0.88, y: 6 }}
             transition={SPRING_UI}
             style={{
               position: 'absolute',
-              top: 64,
-              right: 28,
+              bottom: 24,
+              left: 24,
               zIndex: 15,
               maxWidth: bubbleExpanded ? 340 : 210,
               minWidth: 136,
@@ -983,13 +990,13 @@ export default function WhiteboardStage({
               </div>
             </motion.div>
 
-            {/* 3 progressively smaller trailing thought-bubble circles curving down-left */}
+            {/* 3 progressively smaller trailing thought-bubble circles curving up-right */}
             <span
               aria-hidden="true"
               style={{
                 position: 'absolute',
-                bottom: -10,
-                left: 26,
+                top: -10,
+                right: 26,
                 width: 12,
                 height: 12,
                 borderRadius: '50%',
@@ -1002,8 +1009,8 @@ export default function WhiteboardStage({
               aria-hidden="true"
               style={{
                 position: 'absolute',
-                bottom: -20,
-                left: 14,
+                top: -20,
+                right: 14,
                 width: 8,
                 height: 8,
                 borderRadius: '50%',
@@ -1016,8 +1023,8 @@ export default function WhiteboardStage({
               aria-hidden="true"
               style={{
                 position: 'absolute',
-                bottom: -27,
-                left: 5,
+                top: -27,
+                right: 5,
                 width: 5,
                 height: 5,
                 borderRadius: '50%',
@@ -1083,7 +1090,7 @@ export default function WhiteboardStage({
                     maxWidth: 720,
                   }}
                 >
-                  {(isMastered || hasNewerLiveUpdate) && (
+                  {(isRemedial || isMastered || hasNewerLiveUpdate) && (
                     <motion.div
                       initial={{ opacity: 0, y: 6 }}
                       animate={{ opacity: 1, y: 0 }}
@@ -1094,6 +1101,25 @@ export default function WhiteboardStage({
                         gap: 8,
                       }}
                     >
+                      {isRemedial && (
+                        <span
+                          className="t-caption"
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            padding: '2px 9px',
+                            borderRadius: 999,
+                            fontSize: '0.7rem',
+                            fontWeight: 500,
+                            letterSpacing: '0.02em',
+                            color: diffColors.orange,
+                            background: diffColors.orangeTint,
+                            border: '1px solid rgba(234, 88, 12, 0.24)',
+                          }}
+                        >
+                          Deep dive
+                        </span>
+                      )}
                       {isMastered && (
                         <span
                           className="t-caption"

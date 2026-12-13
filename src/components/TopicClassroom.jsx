@@ -48,11 +48,15 @@ const PHASE_VARIANTS = {
 function computeMastery(topic) {
   const steps = topic?.steps || [];
   const isStepMastered = (stepId) => topic?.checkpoints?.[stepId]?.verdict === 'strong';
-  const firstUnmasteredIdx = steps.findIndex((s) => !isStepMastered(s.id));
-  const allMastered = steps.length > 0 && firstUnmasteredIdx === -1;
+  const hasRemedialChildren = (stepId) => (topic?.checkpoints?.[stepId]?.insertedCount || 0) > 0;
+  const isStepCleared = (stepId) => isStepMastered(stepId) || hasRemedialChildren(stepId);
+  const firstUnclearedIdx = steps.findIndex((s) => !isStepCleared(s.id));
+  const allMastered =
+    steps.length > 0 &&
+    steps.every((s) => hasRemedialChildren(s.id) || isStepMastered(s.id));
   const highestUnlockedIndex =
-    steps.length === 0 ? 0 : allMastered ? steps.length - 1 : firstUnmasteredIdx;
-  return { steps, isStepMastered, allMastered, highestUnlockedIndex };
+    steps.length === 0 ? 0 : firstUnclearedIdx === -1 ? steps.length - 1 : firstUnclearedIdx;
+  return { steps, isStepMastered, isStepCleared, hasRemedialChildren, allMastered, highestUnlockedIndex };
 }
 
 export default function TopicClassroom({
@@ -85,6 +89,7 @@ export default function TopicClassroom({
   // Prove it state
   const [traceInput, setTraceInput] = useState('');
   const [checking, setChecking] = useState(false);
+  const [remedialTargets, setRemedialTargets] = useState({});
 
   // Ask whiteboard state
   const [askInput, setAskInput] = useState('');
@@ -108,6 +113,7 @@ export default function TopicClassroom({
     setRawPractice(topic?.rawPracticeTrace || '');
     setShapedDraft(topic?.shapedDraft || '');
     setLiveUpdates({});
+    setRemedialTargets({});
     setAskInput('');
     setAskError('');
     setPanelMode('prove');
@@ -122,13 +128,24 @@ export default function TopicClassroom({
     };
   }, []);
 
-  const { steps, isStepMastered, allMastered, highestUnlockedIndex } = computeMastery(topic);
-  const masteredCount = steps.reduce((acc, s) => acc + (isStepMastered(s.id) ? 1 : 0), 0);
+  const { steps, isStepMastered, isStepCleared, allMastered, highestUnlockedIndex } =
+    computeMastery(topic);
+  const masteredCount = steps.reduce((acc, s) => acc + (isStepCleared(s.id) ? 1 : 0), 0);
 
   const safeStepIdx = Math.max(0, Math.min(stepIdx, highestUnlockedIndex));
   const currentStep = steps[safeStepIdx] || steps[0];
   const savedCheckpoint = currentStep ? topic?.checkpoints?.[currentStep.id] : null;
   const currentMastered = currentStep ? isStepMastered(currentStep.id) : false;
+  const currentRemedialInfo = currentStep ? remedialTargets[currentStep.id] : null;
+  const currentRemedialCount =
+    currentRemedialInfo?.insertedCount || savedCheckpoint?.insertedCount || 0;
+  const currentRemedialFirstIndex =
+    typeof currentRemedialInfo?.insertedFirstIndex === 'number'
+      ? currentRemedialInfo.insertedFirstIndex
+      : typeof savedCheckpoint?.insertedFirstIndex === 'number'
+        ? savedCheckpoint.insertedFirstIndex
+        : safeStepIdx + 1;
+  const hasRemedialDive = !currentMastered && currentRemedialCount > 0;
   const isLastStep = steps.length > 0 && safeStepIdx === steps.length - 1;
   const currentLiveUpdate = currentStep ? liveUpdates[currentStep.id] || null : null;
 
@@ -167,8 +184,8 @@ export default function TopicClassroom({
 
   function handlePillMouseEnter() {
     if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
-    if (currentMastered && !isExpanded) {
-      // Short intent delay when mastered so a quick click on "Mastered · Next →" pans cleanly
+    if ((currentMastered || hasRemedialDive) && !isExpanded) {
+      // Short intent delay when mastered or diving deeper so a quick click pans cleanly
       hoverTimerRef.current = setTimeout(() => {
         setPillHovered(true);
       }, 360);
@@ -233,7 +250,7 @@ export default function TopicClassroom({
         label: (el.label || el.text || el.sublabel || '').trim(),
       }));
     try {
-      await onEvaluateCheckpoint({
+      const res = await onEvaluateCheckpoint({
         topicId: topic.id,
         topicTitle: topic.title,
         stepId: currentStep.id,
@@ -244,6 +261,18 @@ export default function TopicClassroom({
         diagramElements,
         attachments,
       });
+      if (res?.insertedCount > 0) {
+        setRemedialTargets((prev) => ({
+          ...prev,
+          [currentStep.id]: {
+            insertedCount: res.insertedCount,
+            insertedFirstIndex:
+              typeof res.insertedFirstIndex === 'number'
+                ? res.insertedFirstIndex
+                : safeStepIdx + 1,
+          },
+        }));
+      }
       collapsePill();
     } finally {
       setChecking(false);
@@ -361,6 +390,7 @@ export default function TopicClassroom({
               liveUpdate={currentLiveUpdate}
               checkpoint={savedCheckpoint}
               isMastered={currentMastered}
+              isRemedial={Boolean(currentStep?.isRemedial)}
             />
 
             {/* Minimal Floating Progress Dots (top-left) */}
@@ -647,6 +677,29 @@ export default function TopicClassroom({
                           </span>
                           <ArrowRight size={14} weight="light" />
                         </button>
+                      ) : hasRemedialDive ? (
+                        <button
+                          type="button"
+                          onClick={() => goToStep(currentRemedialFirstIndex)}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 8,
+                            border: '1px solid rgba(234, 88, 12, 0.35)',
+                            background: 'rgba(234, 88, 12, 0.14)',
+                            color: '#ea580c',
+                            font: 'inherit',
+                            fontSize: '0.84rem',
+                            fontWeight: 600,
+                            padding: '6px 14px',
+                            borderRadius: 999,
+                            cursor: 'pointer',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          <span>Dive deeper ({currentRemedialCount} new)</span>
+                          <ArrowRight size={14} weight="light" />
+                        </button>
                       ) : (
                         <button
                           type="button"
@@ -910,6 +963,26 @@ export default function TopicClassroom({
                                   transition={SPRING_UI}
                                 >
                                   <span>{isLastStep ? 'Complete Topic' : 'Next'}</span>
+                                  <ArrowRight size={13} weight="light" />
+                                </motion.button>
+                              )}
+                              {hasRemedialDive && (
+                                <motion.button
+                                  key="dive-deeper-btn"
+                                  type="button"
+                                  className="btn"
+                                  onClick={() => goToStep(currentRemedialFirstIndex)}
+                                  initial={{ opacity: 0, x: 8, scale: 0.96 }}
+                                  animate={{ opacity: 1, x: 0, scale: 1 }}
+                                  exit={{ opacity: 0, x: 6, scale: 0.96 }}
+                                  transition={SPRING_UI}
+                                  style={{
+                                    borderColor: 'rgba(234, 88, 12, 0.38)',
+                                    background: 'rgba(234, 88, 12, 0.14)',
+                                    color: '#ea580c',
+                                  }}
+                                >
+                                  <span>Dive deeper ({currentRemedialCount} new)</span>
                                   <ArrowRight size={13} weight="light" />
                                 </motion.button>
                               )}
