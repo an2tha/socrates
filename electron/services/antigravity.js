@@ -432,10 +432,12 @@ function formatToolActivity(stepUpdate) {
   }
 
   if (toolName === 'view_file' || toolName === 'read_file') {
+    const rawBase = path.basename(p.AbsolutePath || p.Path || p.path || 'file');
+    const cleanBase = rawBase.replace(/^att-[a-z0-9]+-[a-z0-9]+-/i, '');
     return {
       id,
       kind: 'file',
-      text: 'Reading ' + path.basename(p.AbsolutePath || p.Path || p.path || 'file'),
+      text: 'Reading ' + cleanBase,
       state,
     };
   }
@@ -564,6 +566,19 @@ class AntigravityService {
       let lastTextDelta = '';
       let finalResponse = '';
       let settled = false;
+      let emittedChunkTitles = new Set();
+      let synthActive = false;
+
+      const emit = (payload) => {
+        if (typeof onActivity !== 'function') return;
+        try {
+          onActivity(payload);
+        } catch {
+          // Ignore callback errors
+        }
+      };
+
+      emit({ id: 'phase-start', kind: 'think', text: 'Planning research & reading context…', state: 'ACTIVE' });
 
       const handleLine = (line) => {
         const trimmed = line.trim();
@@ -575,19 +590,49 @@ class AntigravityService {
           return;
         }
         if (msg.event === 'step_update' && msg.step_update) {
-          if (msg.step_update.step_type === 'tool' && typeof onActivity === 'function') {
-            try {
-              onActivity(formatToolActivity(msg.step_update));
-            } catch {
-              // Ignore callback errors
+          const su = msg.step_update;
+          if (su.step_type === 'tool') {
+            emit({ id: 'phase-start', kind: 'think', text: 'Planning research & reading context…', state: 'DONE' });
+            if (synthActive) {
+              emit({ id: 'phase-synth', kind: 'think', text: 'Synthesizing curriculum & sketching SVGs…', state: 'DONE' });
+              synthActive = false;
+            }
+            emit(formatToolActivity(su));
+            if (su.state === 'DONE') {
+              synthActive = true;
+              emit({ id: 'phase-synth', kind: 'think', text: 'Synthesizing curriculum & sketching SVGs…', state: 'ACTIVE' });
             }
           }
-          if (msg.step_update.step_type === 'agent_response' && msg.step_update.text_delta) {
-            lastTextDelta += msg.step_update.text_delta;
+          if (su.step_type === 'agent_response') {
+            if (!su.text_delta && !synthActive && su.state === 'ACTIVE') {
+              synthActive = true;
+              emit({ id: 'phase-synth', kind: 'think', text: 'Synthesizing curriculum & sketching SVGs…', state: 'ACTIVE' });
+            }
+            if (su.text_delta) {
+              lastTextDelta += su.text_delta;
+              // Extract live chunk titles as JSON streams in
+              const regex = /"title"\s*:\s*"([^"\\]{2,64})"/g;
+              let m;
+              while ((m = regex.exec(lastTextDelta)) !== null) {
+                const titleText = m[1].trim();
+                if (!emittedChunkTitles.has(titleText)) {
+                  emittedChunkTitles.add(titleText);
+                  const count = emittedChunkTitles.size;
+                  emit({
+                    id: `chunk-${count}`,
+                    kind: 'sketch',
+                    text: `Sketching #${count}: ${titleText}`,
+                    chunkCount: count,
+                    state: 'DONE',
+                  });
+                }
+              }
+            }
           }
         }
         if (msg.event === 'result' && msg.result?.response) {
           finalResponse = msg.result.response;
+          emit({ id: 'phase-synth', kind: 'think', text: 'Finalizing whiteboard…', state: 'DONE' });
         }
       };
 

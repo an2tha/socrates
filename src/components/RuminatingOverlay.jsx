@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   MagnifyingGlass,
@@ -7,6 +7,8 @@ import {
   Terminal,
   Compass,
   Check,
+  PenNib,
+  Brain,
 } from '@phosphor-icons/react';
 
 const ACTIVITY_SPRING = {
@@ -26,6 +28,10 @@ function renderKindIcon(kind) {
       return <FileText size={14} weight="light" style={iconStyle} />;
     case 'command':
       return <Terminal size={14} weight="light" style={iconStyle} />;
+    case 'sketch':
+      return <PenNib size={14} weight="light" style={{ flexShrink: 0, color: 'var(--accent)' }} />;
+    case 'think':
+      return <Brain size={14} weight="light" style={iconStyle} />;
     default:
       return <Compass size={14} weight="light" style={iconStyle} />;
   }
@@ -37,9 +43,22 @@ export default function RuminatingOverlay({
   activities = [],
 }) {
   const [failedFavicons, setFailedFavicons] = useState(() => new Set());
+  const [elapsedSec, setElapsedSec] = useState(0);
   const chars = Array.from(label);
   const ariaLabel = label.replace(/…$/, '').trim() || 'Loading';
-  const recentActivities = Array.isArray(activities) ? activities.slice(-4) : [];
+  const recentActivities = Array.isArray(activities) ? activities.slice(-5) : [];
+  const draftedChunks = (Array.isArray(activities) ? activities : []).reduce(
+    (max, a) => (typeof a.chunkCount === 'number' ? Math.max(max, a.chunkCount) : max),
+    0
+  );
+
+  useEffect(() => {
+    const start = Date.now();
+    const id = setInterval(() => {
+      setElapsedSec(Math.floor((Date.now() - start) / 1000));
+    }, 1000);
+    return () => clearInterval(id);
+  }, []);
 
   function markFaviconFailed(url) {
     setFailedFavicons((prev) => {
@@ -288,13 +307,26 @@ export default function RuminatingOverlay({
               fontWeight: 500,
               letterSpacing: '-0.008em',
               color: 'var(--label-2)',
-              maxWidth: 440,
+              maxWidth: 480,
               lineHeight: 1.4,
             }}
           >
             {subtitle}
           </motion.div>
         )}
+
+        <div
+          style={{
+            fontSize: '0.75rem',
+            color: 'var(--label-3)',
+            fontVariantNumeric: 'tabular-nums',
+            letterSpacing: '0.01em',
+          }}
+        >
+          {draftedChunks > 0
+            ? `${draftedChunks} chunk${draftedChunks === 1 ? '' : 's'} drafted · ${elapsedSec}s`
+            : `${elapsedSec}s elapsed`}
+        </div>
 
         {recentActivities.length > 0 && (
           <div
@@ -303,9 +335,9 @@ export default function RuminatingOverlay({
               flexDirection: 'column',
               alignItems: 'center',
               gap: 6,
-              marginTop: 12,
+              marginTop: 10,
               width: '100%',
-              maxWidth: 440,
+              maxWidth: 540,
             }}
           >
             <AnimatePresence mode="popLayout">
@@ -332,7 +364,7 @@ export default function RuminatingOverlay({
                       boxShadow: '0 2px 10px rgba(0, 0, 0, 0.04)',
                       fontSize: '0.78rem',
                       color: 'var(--label-2)',
-                      maxWidth: 420,
+                      maxWidth: 520,
                       minWidth: 0,
                     }}
                   >
