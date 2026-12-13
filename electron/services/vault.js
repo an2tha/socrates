@@ -250,6 +250,32 @@ class VaultService {
     return record;
   }
 
+  deleteTopic(id) {
+    if (id) {
+      const jsonPath = path.join(this.topicsDir, `${id}.json`);
+      const briefPath = path.join(this.topicsDir, `${id}-brief.md`);
+      if (fs.existsSync(jsonPath)) fs.unlinkSync(jsonPath);
+      if (fs.existsSync(briefPath)) fs.unlinkSync(briefPath);
+    }
+    return this.listTopics();
+  }
+
+  updateTopicMeta(id, patch) {
+    const existing = this.getTopic(id);
+    if (!existing) {
+      return { topic: null, topics: this.listTopics() };
+    }
+    const allowed = {};
+    if (patch && typeof patch === 'object') {
+      if (typeof patch.title === 'string' && patch.title.trim()) allowed.title = patch.title.trim();
+      if (typeof patch.examFormat === 'string') allowed.examFormat = patch.examFormat;
+      if (typeof patch.rubric === 'string') allowed.rubric = patch.rubric;
+      if (typeof patch.archived === 'boolean') allowed.archived = patch.archived;
+    }
+    const topic = this.saveTopic({ ...existing, ...allowed, id });
+    return { topic, topics: this.listTopics() };
+  }
+
   recordRubricScore(topicId, score) {
     const profile = this.getProfile();
     const history = [...(profile.metrics.rubricHistory || []), { topicId, score, at: new Date().toISOString() }].slice(

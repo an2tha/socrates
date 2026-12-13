@@ -255,6 +255,10 @@ function registerIpc() {
     return { topic: saved, topics: vault.listTopics() };
   });
 
+  ipcMain.handle('socratez:delete-topic', (_e, id) => ({ topics: vault.deleteTopic(id) }));
+
+  ipcMain.handle('socratez:update-topic-meta', (_e, { id, patch }) => vault.updateTopicMeta(id, patch));
+
   ipcMain.handle('socratez:evaluate-checkpoint', async (_e, payload) => {
     const profile = vault.getProfile();
     const rum = vault.getRuminationFiles();

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
+  House,
   BookOpen,
   Compass,
   Brain,
@@ -9,15 +10,24 @@ import {
   SidebarSimple,
   Sparkle,
   CheckCircle,
+  PencilSimple,
+  SlidersHorizontal,
+  Archive,
+  Trash,
+  CaretRight,
+  CaretDown,
+  X,
 } from '@phosphor-icons/react';
 import StartupSplash from './components/StartupSplash';
 import OnboardingFlow from './components/OnboardingFlow';
+import DashboardView from './components/DashboardView';
 import TopicClassroom from './components/TopicClassroom';
 import KnowledgeGraphView from './components/KnowledgeGraphView';
 import RuminationView from './components/RuminationView';
 import NewTopicModal from './components/NewTopicModal';
 import SettingsModal from './components/SettingsModal';
 import FileDropOverlay from './components/FileDropOverlay';
+import { SPRING_POPOVER, SPRING_SHEET } from './lib/springs';
 
 const VIEW_SPRING = {
   type: 'spring',
@@ -54,6 +64,18 @@ export default function App() {
   const [newTopicOpen, setNewTopicOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
+  // Topic context menu, inline rename, edit sheet, and archived disclosure
+  const [contextMenu, setContextMenu] = useState(null);
+  const [renamingId, setRenamingId] = useState(null);
+  const [renameDraft, setRenameDraft] = useState('');
+  const [editingTopic, setEditingTopic] = useState(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editRubric, setEditRubric] = useState('');
+  const [editSaving, setEditSaving] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
+  const contextMenuRef = useRef(null);
+  const renameCancelRef = useRef(false);
+
   // Global drag-and-drop file attachments available anywhere in the conversation
   const [attachments, setAttachments] = useState([]);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
@@ -64,15 +86,17 @@ export default function App() {
 
     async function init() {
       const data = await window.socratez.bootstrap();
+      const loadedTopics = data.topics || [];
       setProfile(data.profile);
-      setTopics(data.topics || []);
+      setTopics(loadedTopics);
       setGraph(data.graph || { nodes: [], edges: [] });
       setRumination(data.rumination);
       setSdkStatus(data.sdkStatus);
       setWhisperStatus(data.whisperStatus);
       setIsDark(Boolean(data.shouldUseDarkColors));
-      if (data.topics?.[0]) {
-        setActiveTopicId(data.topics[0].id);
+      const firstActive = loadedTopics.find((t) => !t.archived) || loadedTopics[0];
+      if (firstActive) {
+        setActiveTopicId(firstActive.id);
         if (data.profile?.onboarded) setSidebarOpen(false);
       }
       setBootReady(true);
@@ -87,6 +111,7 @@ export default function App() {
       if (action === 'new-topic') setNewTopicOpen(true);
       if (action === 'open-settings') setSettingsOpen(true);
       if (action === 'toggle-sidebar') setSidebarOpen((v) => !v);
+      if (action === 'view-dashboard') setView('dashboard');
       if (action === 'view-classroom') setView('classroom');
       if (action === 'view-graph') setView('graph');
       if (action === 'view-rumination') setView('rumination');
@@ -163,6 +188,37 @@ export default function App() {
     document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
   }, [isDark]);
 
+  useEffect(() => {
+    if (!contextMenu) return;
+    function handleMouseDown(e) {
+      if (contextMenuRef.current && contextMenuRef.current.contains(e.target)) return;
+      setContextMenu(null);
+    }
+    function handleKeyDown(e) {
+      if (e.key === 'Escape') setContextMenu(null);
+    }
+    function handleResize() {
+      setContextMenu(null);
+    }
+    window.addEventListener('mousedown', handleMouseDown);
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('resize', handleResize);
+    return () => {
+      window.removeEventListener('mousedown', handleMouseDown);
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('resize', handleResize);
+    };
+  }, [contextMenu]);
+
+  useEffect(() => {
+    if (!editingTopic) return;
+    function handleKeyDown(e) {
+      if (e.key === 'Escape' && !editSaving) setEditingTopic(null);
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [editingTopic, editSaving]);
+
   function handleRemoveAttachment(id) {
     setAttachments((prev) => prev.filter((a) => a.id !== id));
   }
@@ -238,9 +294,165 @@ export default function App() {
     return res;
   }
 
+  function handleOpenTopic(id) {
+    setActiveTopicId(id);
+    setView('classroom');
+    setSidebarOpen(false);
+  }
+
+  function handleTopicContextMenu(e, topic) {
+    e.preventDefault();
+    e.stopPropagation();
+    const menuWidth = 188;
+    const menuHeight = 168;
+    const x = Math.max(8, Math.min(e.clientX, window.innerWidth - menuWidth - 8));
+    const y = Math.max(8, Math.min(e.clientY, window.innerHeight - menuHeight - 8));
+    setContextMenu({ x, y, topic });
+  }
+
+  function handleStartRename(topic) {
+    setContextMenu(null);
+    renameCancelRef.current = false;
+    setSidebarOpen(true);
+    if (topic.archived) setShowArchived(true);
+    setRenamingId(topic.id);
+    setRenameDraft(topic.title || '');
+  }
+
+  async function handleCommitRename(id) {
+    if (renameCancelRef.current) {
+      renameCancelRef.current = false;
+      return;
+    }
+    const trimmed = renameDraft.trim();
+    const existing = topics.find((t) => t.id === id);
+    setRenamingId(null);
+    if (!trimmed || !existing || trimmed === existing.title) return;
+    const res = await window.socratez.updateTopicMeta(id, { title: trimmed });
+    if (res?.topics) {
+      setTopics(res.topics);
+    } else if (Array.isArray(res)) {
+      setTopics(res);
+    } else {
+      setTopics((prev) => prev.map((t) => (t.id === id ? { ...t, title: trimmed } : t)));
+    }
+  }
+
+  function handleOpenEditTopic(topic) {
+    setContextMenu(null);
+    setEditingTopic(topic);
+    setEditTitle(topic.title || '');
+    setEditRubric(topic.rubric || topic.examFormat || '');
+  }
+
+  async function handleSubmitEditTopic(e) {
+    e.preventDefault();
+    if (!editingTopic || !editTitle.trim() || editSaving) return;
+    setEditSaving(true);
+    try {
+      const patch = {
+        title: editTitle.trim(),
+        rubric: editRubric.trim(),
+      };
+      const res = await window.socratez.updateTopicMeta(editingTopic.id, patch);
+      if (res?.topics) {
+        setTopics(res.topics);
+      } else if (Array.isArray(res)) {
+        setTopics(res);
+      } else {
+        setTopics((prev) =>
+          prev.map((t) => (t.id === editingTopic.id ? { ...t, ...patch } : t))
+        );
+      }
+      setEditingTopic(null);
+    } finally {
+      setEditSaving(false);
+    }
+  }
+
+  async function handleToggleArchiveTopic(topic) {
+    setContextMenu(null);
+    const nextArchived = !topic.archived;
+    const res = await window.socratez.updateTopicMeta(topic.id, { archived: nextArchived });
+    if (res?.topics) {
+      setTopics(res.topics);
+    } else if (Array.isArray(res)) {
+      setTopics(res);
+    } else {
+      setTopics((prev) =>
+        prev.map((t) => (t.id === topic.id ? { ...t, archived: nextArchived } : t))
+      );
+    }
+  }
+
+  async function handleDeleteTopic(topic) {
+    setContextMenu(null);
+    if (renamingId === topic.id) setRenamingId(null);
+    if (editingTopic?.id === topic.id) setEditingTopic(null);
+    const res = await window.socratez.deleteTopic(topic.id);
+    const nextTopics =
+      res?.topics || (Array.isArray(res) ? res : topics.filter((t) => t.id !== topic.id));
+    setTopics(nextTopics);
+    if (activeTopicId === topic.id) {
+      const nextActive = nextTopics.find((t) => !t.archived) || nextTopics[0] || null;
+      setActiveTopicId(nextActive ? nextActive.id : null);
+    }
+  }
+
   const showSplash = !bootReady || !splashDone;
-  const activeTopic = topics.find((t) => t.id === activeTopicId) || topics[0] || null;
-  const anySheetOpen = newTopicOpen || settingsOpen;
+  const activeTopics = topics.filter((t) => !t.archived);
+  const archivedTopics = topics.filter((t) => t.archived);
+  const activeTopic =
+    topics.find((t) => t.id === activeTopicId) || activeTopics[0] || topics[0] || null;
+  const anySheetOpen = newTopicOpen || settingsOpen || Boolean(editingTopic);
+
+  function renderSidebarTopic(t) {
+    if (renamingId === t.id) {
+      return (
+        <div key={t.id} style={{ padding: '2px 4px' }}>
+          <input
+            className="input"
+            autoFocus
+            value={renameDraft}
+            onFocus={(e) => e.target.select()}
+            onChange={(e) => setRenameDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                handleCommitRename(t.id);
+              } else if (e.key === 'Escape') {
+                e.preventDefault();
+                renameCancelRef.current = true;
+                setRenamingId(null);
+              }
+            }}
+            onBlur={() => handleCommitRename(t.id)}
+            style={{
+              padding: '4px 8px',
+              fontSize: '0.82rem',
+              borderRadius: 'var(--r-sm)',
+              minHeight: 28,
+            }}
+          />
+        </div>
+      );
+    }
+
+    return (
+      <button
+        key={t.id}
+        type="button"
+        className={`nav-item ${view === 'classroom' && activeTopic?.id === t.id ? 'active' : ''}`}
+        onClick={() => handleOpenTopic(t.id)}
+        onContextMenu={(e) => handleTopicContextMenu(e, t)}
+        style={t.archived ? { opacity: 0.68 } : undefined}
+      >
+        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          {t.title}
+        </span>
+      </button>
+    );
+  }
 
   const activeSteps = activeTopic?.steps || [];
   const activeAllMastered =
@@ -279,6 +491,14 @@ export default function App() {
                   <div className="sidebar-section">
                     <button
                       type="button"
+                      className={`nav-item ${view === 'dashboard' ? 'active' : ''}`}
+                      onClick={() => setView('dashboard')}
+                    >
+                      <House size={16} weight={view === 'dashboard' ? 'regular' : 'light'} />
+                      <span>Dashboard</span>
+                    </button>
+                    <button
+                      type="button"
                       className={`nav-item ${view === 'classroom' ? 'active' : ''}`}
                       onClick={() => setView('classroom')}
                     >
@@ -305,22 +525,35 @@ export default function App() {
                   </div>
 
                   <div className="sidebar-topics" style={{ marginTop: 8 }}>
-                    {topics.map((t) => (
-                      <button
-                        key={t.id}
-                        type="button"
-                        className={`nav-item ${view === 'classroom' && activeTopic?.id === t.id ? 'active' : ''}`}
-                        onClick={() => {
-                          setActiveTopicId(t.id);
-                          setView('classroom');
-                          setSidebarOpen(false);
-                        }}
-                      >
-                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                          {t.title}
-                        </span>
-                      </button>
-                    ))}
+                    {activeTopics.map(renderSidebarTopic)}
+
+                    {archivedTopics.length > 0 && (
+                      <div style={{ marginTop: activeTopics.length > 0 ? 10 : 0 }}>
+                        <button
+                          type="button"
+                          className="nav-item"
+                          onClick={() => setShowArchived((v) => !v)}
+                          style={{
+                            fontSize: '0.75rem',
+                            color: 'var(--label-3)',
+                            gap: 6,
+                            minHeight: 26,
+                          }}
+                        >
+                          {showArchived ? (
+                            <CaretDown size={12} weight="light" />
+                          ) : (
+                            <CaretRight size={12} weight="light" />
+                          )}
+                          <span>Archived ({archivedTopics.length})</span>
+                        </button>
+                        {showArchived && (
+                          <div style={{ marginTop: 2 }}>
+                            {archivedTopics.map(renderSidebarTopic)}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   <div className="sidebar-footer">
@@ -338,15 +571,31 @@ export default function App() {
             <header className="toolbar">
               <div className="toolbar-left" style={{ paddingLeft: !profile?.onboarded || !sidebarOpen ? 68 : 0, minWidth: 0 }}>
                 {profile?.onboarded && (
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-icon"
-                    onClick={() => setSidebarOpen((v) => !v)}
-                    title="Toggle Sidebar (⌘\)"
-                    aria-label="Toggle Sidebar"
-                  >
-                    <SidebarSimple size={17} weight="light" />
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-icon"
+                      onClick={() => setSidebarOpen((v) => !v)}
+                      title="Toggle Sidebar (⌘\)"
+                      aria-label="Toggle Sidebar"
+                    >
+                      <SidebarSimple size={17} weight="light" />
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-icon"
+                      onClick={() => setView('dashboard')}
+                      title="Return to Dashboard"
+                      aria-label="Return to Dashboard"
+                      style={
+                        view === 'dashboard'
+                          ? { color: 'var(--label)', background: 'var(--bg-subtle)' }
+                          : undefined
+                      }
+                    >
+                      <House size={17} weight="light" />
+                    </button>
+                  </>
                 )}
                 <span
                   style={{
@@ -362,11 +611,13 @@ export default function App() {
                 >
                   {!profile?.onboarded
                     ? 'Socrates'
-                    : view === 'classroom'
-                      ? activeTopic?.title || 'Classroom'
-                      : view === 'graph'
-                        ? 'Knowledge Graph'
-                        : 'Memory'}
+                    : view === 'dashboard'
+                      ? 'Dashboard'
+                      : view === 'classroom'
+                        ? activeTopic?.title || 'Classroom'
+                        : view === 'graph'
+                          ? 'Knowledge Graph'
+                          : 'Memory'}
                 </span>
               </div>
 
@@ -424,6 +675,25 @@ export default function App() {
             ) : (
               <div className="workspace-body stage-3d">
                 <AnimatePresence mode="wait">
+                  {view === 'dashboard' && (
+                    <motion.div
+                      key="view-dashboard"
+                      initial={{ opacity: 0, rotateX: 5, scale: 0.985 }}
+                      animate={{ opacity: 1, rotateX: 0, scale: 1 }}
+                      exit={{ opacity: 0, rotateX: -4, scale: 0.985 }}
+                      transition={VIEW_SPRING}
+                      style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
+                    >
+                      <DashboardView
+                        topics={topics}
+                        graph={graph}
+                        onOpenTopic={handleOpenTopic}
+                        onNewTopic={() => setNewTopicOpen(true)}
+                        onContextMenuTopic={handleTopicContextMenu}
+                      />
+                    </motion.div>
+                  )}
+
                   {view === 'classroom' && (
                     <motion.div
                       key={`view-classroom-${activeTopic?.id || 'empty'}`}
@@ -535,6 +805,161 @@ export default function App() {
             onRecheckSdk={handleRecheckSdk}
             onOpenVault={() => window.socratez.openVault()}
           />
+        )}
+      </AnimatePresence>
+
+      {/* Topic Right-Click Context Menu */}
+      <AnimatePresence>
+        {contextMenu && (
+          <motion.div
+            ref={contextMenuRef}
+            className="floating-inspector"
+            role="menu"
+            initial={{ opacity: 0, scale: 0.96 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.96 }}
+            transition={SPRING_POPOVER}
+            style={{
+              position: 'fixed',
+              left: contextMenu.x,
+              top: contextMenu.y,
+              zIndex: 80,
+              width: 184,
+              padding: 5,
+              borderRadius: 'var(--r-md)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 1,
+            }}
+          >
+            <button
+              type="button"
+              role="menuitem"
+              className="nav-item"
+              onClick={() => handleStartRename(contextMenu.topic)}
+              style={{ color: 'var(--label)' }}
+            >
+              <PencilSimple size={15} weight="light" />
+              <span>Rename</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="nav-item"
+              onClick={() => handleOpenEditTopic(contextMenu.topic)}
+              style={{ color: 'var(--label)' }}
+            >
+              <SlidersHorizontal size={15} weight="light" />
+              <span>Edit…</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="nav-item"
+              onClick={() => handleToggleArchiveTopic(contextMenu.topic)}
+              style={{ color: 'var(--label)' }}
+            >
+              <Archive size={15} weight="light" />
+              <span>{contextMenu.topic.archived ? 'Unarchive' : 'Archive'}</span>
+            </button>
+            <div style={{ height: 1, background: 'var(--hairline)', margin: '4px 6px' }} />
+            <button
+              type="button"
+              role="menuitem"
+              className="nav-item"
+              onClick={() => handleDeleteTopic(contextMenu.topic)}
+              style={{ color: 'var(--status-red)' }}
+            >
+              <Trash size={15} weight="light" />
+              <span>Delete</span>
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Edit Topic Sheet */}
+      <AnimatePresence>
+        {editingTopic && (
+          <motion.div
+            className="sheet-scrim"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => !editSaving && setEditingTopic(null)}
+          >
+            <motion.div
+              className="sheet-panel"
+              initial={{ opacity: 0, y: 18, rotateX: 6, scale: 0.97 }}
+              animate={{ opacity: 1, y: 0, rotateX: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 12, scale: 0.97 }}
+              transition={SPRING_SHEET}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <form
+                onSubmit={handleSubmitEditTopic}
+                style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                  <span className="t-title">Edit Topic</span>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-icon"
+                    onClick={() => !editSaving && setEditingTopic(null)}
+                    aria-label="Close"
+                  >
+                    <X size={16} weight="light" />
+                  </button>
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <label className="t-caption" htmlFor="edit-topic-title">
+                    Title
+                  </label>
+                  <input
+                    id="edit-topic-title"
+                    className="input"
+                    autoFocus
+                    value={editTitle}
+                    onChange={(e) => setEditTitle(e.target.value)}
+                    placeholder="Topic title"
+                    required
+                  />
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <label className="t-caption" htmlFor="edit-topic-rubric">
+                    Rubric or format
+                  </label>
+                  <textarea
+                    id="edit-topic-rubric"
+                    className="textarea"
+                    style={{ minHeight: 96 }}
+                    value={editRubric}
+                    onChange={(e) => setEditRubric(e.target.value)}
+                    placeholder="Format, rubric, or constraints…"
+                  />
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    onClick={() => setEditingTopic(null)}
+                    disabled={editSaving}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="btn btn-primary"
+                    disabled={!editTitle.trim() || editSaving}
+                  >
+                    <span>{editSaving ? 'Saving…' : 'Save'}</span>
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </motion.div>
         )}
       </AnimatePresence>
     </>
