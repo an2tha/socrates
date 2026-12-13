@@ -129,7 +129,7 @@ export default function RuminatingOverlay({
         }}
       />
 
-      {/* Faint ambient whiteboard sketch strokes drawing in the background */}
+      {/* Faint ambient whiteboard sketch shapes drawing in the background */}
       <svg
         aria-hidden="true"
         viewBox="0 0 1200 720"
@@ -140,42 +140,100 @@ export default function RuminatingOverlay({
           width: '100%',
           height: '100%',
           pointerEvents: 'none',
-          opacity: 0.22,
+          opacity: 0.24,
         }}
       >
+        {/* Flowing dashed connector */}
         <motion.path
-          d="M 140 520 Q 340 240 600 350 T 1060 220"
+          d="M 110 530 Q 340 240 600 360 T 1090 210"
           fill="none"
           stroke="var(--label-3)"
-          strokeWidth="1.5"
+          strokeWidth="1.4"
           strokeDasharray="6 7"
           initial={{ pathLength: 0, opacity: 0 }}
           animate={{ pathLength: [0, 1, 1, 0], opacity: [0, 0.85, 0.85, 0] }}
-          transition={{ repeat: Infinity, duration: 8, ease: 'easeInOut' }}
+          transition={{ repeat: Infinity, duration: 9, ease: 'easeInOut' }}
         />
+        {/* Circle node (top-left) */}
         <motion.circle
-          cx="260"
-          cy="210"
-          r="54"
+          cx="230"
+          cy="190"
+          r="50"
           fill="none"
           stroke="var(--accent)"
           strokeWidth="1.2"
           initial={{ pathLength: 0, opacity: 0 }}
           animate={{ pathLength: [0, 1, 1, 0], opacity: [0, 0.55, 0.55, 0] }}
-          transition={{ repeat: Infinity, duration: 7.2, delay: 1.2, ease: 'easeInOut' }}
+          transition={{ repeat: Infinity, duration: 7.8, delay: 0.8, ease: 'easeInOut' }}
         />
+        {/* Hexagon (molecular/concept ring, top-right) */}
+        <motion.polygon
+          points="940,118 986,144 986,196 940,222 894,196 894,144"
+          fill="none"
+          stroke="var(--label-3)"
+          strokeWidth="1.25"
+          strokeLinejoin="round"
+          initial={{ pathLength: 0, opacity: 0 }}
+          animate={{ pathLength: [0, 1, 1, 0], opacity: [0, 0.65, 0.65, 0] }}
+          transition={{ repeat: Infinity, duration: 8.8, delay: 1.4, ease: 'easeInOut' }}
+        />
+        {/* Triangle (bottom-left) */}
+        <motion.polygon
+          points="190,460 250,564 130,564"
+          fill="none"
+          stroke="var(--label-3)"
+          strokeWidth="1.2"
+          strokeLinejoin="round"
+          initial={{ pathLength: 0, opacity: 0 }}
+          animate={{ pathLength: [0, 1, 1, 0], opacity: [0, 0.6, 0.6, 0] }}
+          transition={{ repeat: Infinity, duration: 8.2, delay: 2.2, ease: 'easeInOut' }}
+        />
+        {/* Rounded rectangle (bottom-right) */}
         <motion.rect
-          x="860"
-          y="430"
-          width="150"
-          height="74"
+          x="875"
+          y="455"
+          width="156"
+          height="76"
           rx="16"
           fill="none"
           stroke="var(--label-3)"
           strokeWidth="1.2"
           initial={{ pathLength: 0, opacity: 0 }}
           animate={{ pathLength: [0, 1, 1, 0], opacity: [0, 0.6, 0.6, 0] }}
-          transition={{ repeat: Infinity, duration: 8.6, delay: 2.1, ease: 'easeInOut' }}
+          transition={{ repeat: Infinity, duration: 9.2, delay: 1.9, ease: 'easeInOut' }}
+        />
+        {/* Diamond decision node (mid-left) */}
+        <motion.polygon
+          points="365,335 405,375 365,415 325,375"
+          fill="none"
+          stroke="var(--accent)"
+          strokeWidth="1.15"
+          strokeLinejoin="round"
+          initial={{ pathLength: 0, opacity: 0 }}
+          animate={{ pathLength: [0, 1, 1, 0], opacity: [0, 0.5, 0.5, 0] }}
+          transition={{ repeat: Infinity, duration: 7.4, delay: 2.8, ease: 'easeInOut' }}
+        />
+        {/* Mini coordinate axis + curve (bottom-center-right) */}
+        <motion.path
+          d="M 670 595 L 670 505 M 670 595 L 785 595 M 678 585 Q 715 518 776 526"
+          fill="none"
+          stroke="var(--label-3)"
+          strokeWidth="1.2"
+          strokeLinecap="round"
+          initial={{ pathLength: 0, opacity: 0 }}
+          animate={{ pathLength: [0, 1, 1, 0], opacity: [0, 0.6, 0.6, 0] }}
+          transition={{ repeat: Infinity, duration: 9.6, delay: 0.4, ease: 'easeInOut' }}
+        />
+        {/* Double-wave helix / sine sketch (top-center) */}
+        <motion.path
+          d="M 480 110 C 520 75, 560 145, 600 110 C 640 75, 680 145, 720 110"
+          fill="none"
+          stroke="var(--accent)"
+          strokeWidth="1.15"
+          strokeLinecap="round"
+          initial={{ pathLength: 0, opacity: 0 }}
+          animate={{ pathLength: [0, 1, 1, 0], opacity: [0, 0.5, 0.5, 0] }}
+          transition={{ repeat: Infinity, duration: 8.4, delay: 3.1, ease: 'easeInOut' }}
         />
       </svg>
 
@@ -209,8 +267,9 @@ export default function RuminatingOverlay({
               animate={{ y: [0, -10, 0] }}
               transition={{
                 repeat: Infinity,
-                duration: 0.9,
-                delay: i * 0.055,
+                repeatDelay: 1.45,
+                duration: 0.68,
+                delay: i * 0.06,
                 ease: [0.32, 0.72, 0, 1],
               }}
             >
