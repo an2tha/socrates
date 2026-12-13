@@ -68,6 +68,7 @@ export default function App() {
   const [metaLearningOpen, setMetaLearningOpen] = useState(false);
   const [isQuickRuminating, setIsQuickRuminating] = useState(false);
   const [researchingTopic, setResearchingTopic] = useState(null);
+  const [researchActivities, setResearchActivities] = useState([]);
 
   // Topic context menu, inline rename, edit sheet, and archived disclosure
   const [contextMenu, setContextMenu] = useState(null);
@@ -126,6 +127,17 @@ export default function App() {
       }
     });
 
+    const offResearchActivity = window.socratez.onResearchActivity?.((activity) => {
+      if (!activity || !activity.id) return;
+      setResearchActivities((prev) => {
+        const idx = prev.findIndex((item) => item.id === activity.id);
+        if (idx === -1) return [...prev, activity];
+        const next = prev.slice();
+        next[idx] = { ...prev[idx], ...activity };
+        return next;
+      });
+    });
+
     // Global drag-and-drop listeners for ANY file at ANY point
     function onDragEnter(e) {
       if (!e.dataTransfer?.types?.includes('Files')) return;
@@ -164,6 +176,7 @@ export default function App() {
       clearTimeout(splashTimer);
       offTheme();
       offMenu();
+      offResearchActivity?.();
       window.removeEventListener('dragenter', onDragEnter);
       window.removeEventListener('dragover', onDragOver);
       window.removeEventListener('dragleave', onDragLeave);
@@ -264,6 +277,7 @@ export default function App() {
 
   async function handleCreateTopic(payload) {
     setNewTopicOpen(false);
+    setResearchActivities([]);
     setResearchingTopic({ title: payload.title });
     try {
       const res = await window.socratez.researchTopic(payload);
@@ -277,6 +291,7 @@ export default function App() {
       console.error('Research topic failed:', err);
     } finally {
       setResearchingTopic(null);
+      setResearchActivities([]);
     }
   }
 
@@ -901,7 +916,11 @@ export default function App() {
       <AnimatePresence>{isQuickRuminating && <RuminatingOverlay />}</AnimatePresence>
       <AnimatePresence>
         {researchingTopic && (
-          <RuminatingOverlay label="Researching…" subtitle={researchingTopic.title} />
+          <RuminatingOverlay
+            label="Researching…"
+            subtitle={researchingTopic.title}
+            activities={researchActivities}
+          />
         )}
       </AnimatePresence>
 

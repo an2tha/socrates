@@ -217,6 +217,11 @@ function registerIpc() {
       model: profile.sdk?.model,
       effort: profile.sdk?.effort,
       agentInstructions: rum.agentInstructions,
+      onActivity: (activity) => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('socratez:research-activity', activity);
+        }
+      },
     });
 
     const topic = vault.saveTopic({

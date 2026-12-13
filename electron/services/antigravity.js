@@ -393,6 +393,70 @@ function formatAttachments(attachments = []) {
   return `\nAttached learner files:\n${lines.join('\n')}\n`;
 }
 
+function formatToolActivity(stepUpdate) {
+  const id = 'step-' + stepUpdate.step_index;
+  const toolName = String(stepUpdate.tool_name || 'tool');
+  const p = stepUpdate.tool_info?.parameters || {};
+  const state = stepUpdate.state;
+
+  if (toolName === 'search_web') {
+    const domain = p.domain || '';
+    return {
+      id,
+      kind: 'search',
+      text: 'Searching "' + (p.query || 'web') + '"',
+      domain,
+      faviconUrl: domain ? 'https://www.google.com/s2/favicons?domain=' + encodeURIComponent(domain) + '&sz=32' : '',
+      state,
+    };
+  }
+
+  if (toolName === 'read_url_content' || toolName === 'open_browser_url' || toolName === 'read_browser_page') {
+    let host = '';
+    const rawUrl = p.Url || p.url || '';
+    if (rawUrl) {
+      try {
+        host = new URL(rawUrl).hostname;
+      } catch {
+        host = rawUrl;
+      }
+    }
+    return {
+      id,
+      kind: 'url',
+      text: 'Reading ' + (host || 'page'),
+      domain: host,
+      faviconUrl: host ? 'https://www.google.com/s2/favicons?domain=' + encodeURIComponent(host) + '&sz=32' : '',
+      state,
+    };
+  }
+
+  if (toolName === 'view_file' || toolName === 'read_file') {
+    return {
+      id,
+      kind: 'file',
+      text: 'Reading ' + path.basename(p.AbsolutePath || p.Path || p.path || 'file'),
+      state,
+    };
+  }
+
+  if (toolName === 'run_command') {
+    return {
+      id,
+      kind: 'command',
+      text: p.toolSummary || ('Running ' + String(p.CommandLine || p.command || 'command').slice(0, 38)),
+      state,
+    };
+  }
+
+  return {
+    id,
+    kind: 'tool',
+    text: toolName.replace(/_/g, ' '),
+    state,
+  };
+}
+
 class AntigravityService {
   constructor() {
     this.bin = findAgyBinary();
@@ -457,6 +521,125 @@ class AntigravityService {
 
     const { stdout } = await runProcess(this.bin, args, { timeoutMs });
     return extractJson(stdout);
+  }
+
+  async promptJsonStream({
+    prompt,
+    model = 'gemini-4-neon-medium',
+    effort = 'medium',
+    systemContext = '',
+    timeoutMs = 120000,
+    sandbox = true,
+    mode = 'auto',
+    addDirs = [],
+    onActivity,
+  }) {
+    const fullPrompt = [
+      systemContext ? `SYSTEM CONTEXT:\n${systemContext}\n` : '',
+      'Respond ONLY with valid JSON. No markdown fences, no commentary outside the JSON object.',
+      prompt,
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+
+    const args = ['--output-format', 'stream-json', '--disable-slash-commands'];
+    if (sandbox) args.push('--sandbox');
+    if (mode) args.push('--mode', mode);
+    for (const dir of addDirs || []) {
+      if (dir) args.push('--add-dir', dir);
+    }
+    if (model) args.push('--model', model);
+    const modelHasEffort = typeof model === 'string' && /-(low|medium|high|xhigh)$/i.test(model);
+    if (effort && !modelHasEffort) args.push('--effort', effort);
+    args.push('-p', fullPrompt);
+
+    return new Promise((resolve, reject) => {
+      const child = spawn(this.bin, args, {
+        cwd: process.cwd(),
+        env: { ...process.env, PATH: `${path.join(os.homedir(), '.local', 'bin')}:/opt/homebrew/bin:/usr/local/bin:${process.env.PATH || ''}` },
+      });
+
+      let buffer = '';
+      let stderr = '';
+      let lastTextDelta = '';
+      let finalResponse = '';
+      let settled = false;
+
+      const handleLine = (line) => {
+        const trimmed = line.trim();
+        if (!trimmed) return;
+        let msg;
+        try {
+          msg = JSON.parse(trimmed);
+        } catch {
+          return;
+        }
+        if (msg.event === 'step_update' && msg.step_update) {
+          if (msg.step_update.step_type === 'tool' && typeof onActivity === 'function') {
+            try {
+              onActivity(formatToolActivity(msg.step_update));
+            } catch {
+              // Ignore callback errors
+            }
+          }
+          if (msg.step_update.step_type === 'agent_response' && msg.step_update.text_delta) {
+            lastTextDelta += msg.step_update.text_delta;
+          }
+        }
+        if (msg.event === 'result' && msg.result?.response) {
+          finalResponse = msg.result.response;
+        }
+      };
+
+      const timer = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          child.kill('SIGTERM');
+          reject(new Error(`Antigravity CLI timed out after ${Math.round(timeoutMs / 1000)}s`));
+        }
+      }, timeoutMs);
+
+      child.stdout.on('data', (chunk) => {
+        buffer += chunk.toString();
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+        for (const line of lines) {
+          handleLine(line);
+        }
+      });
+
+      child.stderr.on('data', (chunk) => {
+        stderr += chunk.toString();
+      });
+
+      child.on('error', (err) => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          reject(err);
+        }
+      });
+
+      child.on('close', (code) => {
+        if (buffer.trim()) {
+          handleLine(buffer);
+          buffer = '';
+        }
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          if (code === 0) {
+            try {
+              resolve(extractJson(finalResponse || lastTextDelta));
+            } catch (err) {
+              reject(err);
+            }
+          } else {
+            reject(new Error(stderr.trim() || `agy exited with code ${code}`));
+          }
+        }
+      });
+    });
   }
 
   async analyzeOnboarding({ focusArea, examFormat, rawReasoning, attachments = [], model, effort, agentInstructions }) {
@@ -539,7 +722,7 @@ Return a JSON object with:
     }
   }
 
-  async researchTopic({ title, scope = '', examFormat, rubric, attachments = [], attachmentsDir = '', memoryContext, model, effort, agentInstructions }) {
+  async researchTopic({ title, scope = '', examFormat, rubric, attachments = [], attachmentsDir = '', memoryContext, model, effort, agentInstructions, onActivity }) {
     const prompt = `You are Socrates, an expert researcher and visual whiteboard teacher.
 You have internet access (web search) and basic sandboxed commands available—use them to verify facts, check current curricula/standards, inspect attached PDFs or materials in the workspace, and ensure complete accuracy before returning your final JSON.
 Research the topic "${title}" for a learner targeting "${examFormat || 'Deep Mastery'}".
@@ -601,7 +784,7 @@ Return a JSON object with:
 Include exactly 3 steps, each with a distinct diagram structure.`;
 
     try {
-      const data = await this.promptJson({
+      const data = await this.promptJsonStream({
         prompt,
         model,
         effort,
@@ -610,6 +793,7 @@ Include exactly 3 steps, each with a distinct diagram structure.`;
         sandbox: true,
         mode: 'auto',
         addDirs: attachmentsDir ? [attachmentsDir] : [],
+        onActivity,
       });
       const steps = (data.steps || []).map((s, idx) => ({
         ...s,

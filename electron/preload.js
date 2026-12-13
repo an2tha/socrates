@@ -44,4 +44,9 @@ contextBridge.exposeInMainWorld('socratez', {
     ipcRenderer.on('socratez:menu-action', handler);
     return () => ipcRenderer.removeListener('socratez:menu-action', handler);
   },
+  onResearchActivity: (cb) => {
+    const handler = (_e, data) => cb(data);
+    ipcRenderer.on('socratez:research-activity', handler);
+    return () => ipcRenderer.removeListener('socratez:research-activity', handler);
+  },
 });
