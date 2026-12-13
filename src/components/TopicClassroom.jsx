@@ -222,6 +222,13 @@ export default function TopicClassroom({
     if (!traceInput.trim() || !currentStep || checking) return;
     setChecking(true);
     setPillPinned(true);
+    const rawElements = currentLiveUpdate?.diagram?.elements || currentStep?.diagram?.elements || [];
+    const diagramElements = rawElements
+      .filter((el) => el && el.id)
+      .map((el) => ({
+        id: el.id,
+        label: (el.label || el.text || el.sublabel || '').trim(),
+      }));
     try {
       await onEvaluateCheckpoint({
         topicId: topic.id,
@@ -231,6 +238,7 @@ export default function TopicClassroom({
         checkpointPrompt: currentStep.checkpointPrompt,
         expectedTrace: currentStep.expectedTrace,
         userTrace: traceInput.trim(),
+        diagramElements,
         attachments,
       });
       collapsePill();

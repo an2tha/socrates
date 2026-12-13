@@ -203,11 +203,12 @@ function registerIpc() {
   ipcMain.handle('socratez:research-topic', async (_e, payload) => {
     const profile = vault.getProfile();
     const rum = vault.getRuminationFiles();
-    const related = vault.vectorStore.query(`${payload.title} ${payload.rubric || ''}`, 3);
+    const related = vault.vectorStore.query(`${payload.title} ${payload.scope || ''} ${payload.rubric || ''}`, 3);
     const memoryContext = related.map((r) => `- ${r.title}: ${r.gist}`).join('\n');
 
     const res = await antigravity.researchTopic({
       title: payload.title,
+      scope: payload.scope || '',
       examFormat: payload.examFormat || '',
       rubric: payload.rubric || '',
       attachments: payload.attachments || [],
@@ -219,6 +220,7 @@ function registerIpc() {
 
     const topic = vault.saveTopic({
       title: payload.title,
+      scope: payload.scope || '',
       examFormat: payload.examFormat || '',
       rubric: payload.rubric || '',
       attachments: payload.attachments || [],
@@ -255,7 +257,7 @@ function registerIpc() {
     return { topic: saved, topics: vault.listTopics() };
   });
 
-  ipcMain.handle('socratez:delete-topic', (_e, id) => ({ topics: vault.deleteTopic(id) }));
+  ipcMain.handle('socratez:delete-topic', (_e, id) => vault.deleteTopic(id));
 
   ipcMain.handle('socratez:update-topic-meta', (_e, { id, patch }) => vault.updateTopicMeta(id, patch));
 
@@ -264,6 +266,7 @@ function registerIpc() {
     const rum = vault.getRuminationFiles();
     const res = await antigravity.evaluateCheckpoint({
       ...payload,
+      diagramElements: payload.diagramElements || [],
       model: profile.sdk?.model,
       effort: profile.sdk?.effort,
       agentInstructions: rum.agentInstructions,

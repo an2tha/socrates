@@ -1,38 +1,40 @@
-import { useState, useEffect } from 'react';
+import { useState, useRef } from 'react';
 import { motion } from 'motion/react';
-import { MagnifyingGlass, X, Compass } from '@phosphor-icons/react';
+import { MagnifyingGlass, Paperclip, X } from '@phosphor-icons/react';
 import { SPRING_SHEET } from '../lib/springs';
 import AttachmentStrip from './AttachmentStrip';
 
-const RESEARCH_STAGES = ['Mapping concepts…', 'Drawing 2D board…', 'Building checkpoints…'];
-
-export default function NewTopicModal({ defaultExamFormat, attachments, onRemoveAttachment, onClose, onCreate }) {
+export default function NewTopicModal({
+  defaultExamFormat,
+  attachments,
+  onAddFiles,
+  onRemoveAttachment,
+  onClose,
+  onCreate,
+}) {
   const [title, setTitle] = useState('');
+  const [scope, setScope] = useState('');
   const [rubric, setRubric] = useState(defaultExamFormat || '');
-  const [researching, setResearching] = useState(false);
-  const [stageIdx, setStageIdx] = useState(0);
+  const fileInputRef = useRef(null);
 
-  useEffect(() => {
-    if (!researching) return;
-    const id = setInterval(() => setStageIdx((i) => (i + 1) % RESEARCH_STAGES.length), 2000);
-    return () => clearInterval(id);
-  }, [researching]);
-
-  async function handleSubmit(e) {
+  function handleSubmit(e) {
     e.preventDefault();
-    if (!title.trim() || researching) return;
-    setResearching(true);
-    try {
-      await onCreate({
-        title: title.trim(),
-        examFormat: rubric.trim(),
-        rubric: rubric.trim(),
-        attachments,
-      });
-      onClose();
-    } catch {
-      setResearching(false);
+    if (!title.trim()) return;
+    onCreate({
+      title: title.trim(),
+      scope: scope.trim(),
+      examFormat: rubric.trim(),
+      rubric: rubric.trim(),
+      attachments,
+    });
+  }
+
+  function handleFileChange(e) {
+    const files = e.target.files;
+    if (files && files.length > 0) {
+      onAddFiles?.(files);
     }
+    e.target.value = '';
   }
 
   return (
@@ -41,7 +43,7 @@ export default function NewTopicModal({ defaultExamFormat, attachments, onRemove
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      onClick={() => !researching && onClose()}
+      onClick={onClose}
     >
       <motion.div
         className="sheet-panel"
@@ -51,49 +53,63 @@ export default function NewTopicModal({ defaultExamFormat, attachments, onRemove
         transition={SPRING_SHEET}
         onClick={(e) => e.stopPropagation()}
       >
-        {researching ? (
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14, padding: '32px 12px' }}>
-            <div className="research-orb">
-              <Compass size={24} weight="light" />
-            </div>
-            <div className="t-title">{title}</div>
-            <span className="t-caption">{RESEARCH_STAGES[stageIdx]}</span>
-          </div>
-        ) : (
-          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-              <input
-                className="spotlight-input"
-                style={{ fontSize: '1.4rem', borderBottom: 'none', padding: 0 }}
-                autoFocus
-                placeholder="New topic…"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                required
-              />
-              <button type="button" className="btn btn-ghost btn-icon" onClick={onClose} aria-label="Close">
-                <X size={16} weight="light" />
-              </button>
-            </div>
-
-            <textarea
-              className="textarea"
-              style={{ minHeight: 84 }}
-              placeholder="Format, rubric, or constraints (e.g., Abitur, TMS, SAT, grading criteria…)"
-              value={rubric}
-              onChange={(e) => setRubric(e.target.value)}
+        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+            <input
+              className="spotlight-input"
+              style={{ fontSize: '1.4rem', borderBottom: 'none', padding: 0 }}
+              autoFocus
+              placeholder="New topic…"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              required
             />
+            <button type="button" className="btn btn-ghost btn-icon" onClick={onClose} aria-label="Close">
+              <X size={16} weight="light" />
+            </button>
+          </div>
 
-            <AttachmentStrip attachments={attachments} onRemove={onRemoveAttachment} />
+          <input
+            className="input"
+            placeholder="Scope (e.g., PCR & CRISPR only, depth, what to skip…)"
+            value={scope}
+            onChange={(e) => setScope(e.target.value)}
+          />
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-              <button type="submit" className="btn btn-primary" disabled={!title.trim()}>
-                <MagnifyingGlass size={15} weight="light" />
-                <span>Research</span>
-              </button>
-            </div>
-          </form>
-        )}
+          <textarea
+            className="textarea"
+            style={{ minHeight: 84 }}
+            placeholder="Format, rubric, or constraints (e.g., Abitur, TMS, SAT, grading criteria…)"
+            value={rubric}
+            onChange={(e) => setRubric(e.target.value)}
+          />
+
+          <AttachmentStrip attachments={attachments} onRemove={onRemoveAttachment} />
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            style={{ display: 'none' }}
+            onChange={handleFileChange}
+          />
+
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <Paperclip size={15} weight="light" />
+              <span>Add materials</span>
+            </button>
+
+            <button type="submit" className="btn btn-primary" disabled={!title.trim()}>
+              <MagnifyingGlass size={15} weight="light" />
+              <span>Research</span>
+            </button>
+          </div>
+        </form>
       </motion.div>
     </motion.div>
   );

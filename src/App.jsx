@@ -67,6 +67,7 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [metaLearningOpen, setMetaLearningOpen] = useState(false);
   const [isQuickRuminating, setIsQuickRuminating] = useState(false);
+  const [researchingTopic, setResearchingTopic] = useState(null);
 
   // Topic context menu, inline rename, edit sheet, and archived disclosure
   const [contextMenu, setContextMenu] = useState(null);
@@ -151,25 +152,7 @@ export default function App() {
       e.preventDefault();
       dragDepthRef.current = 0;
       setIsDraggingFile(false);
-
-      const dropped = Array.from(e.dataTransfer.files);
-      const payload = await Promise.all(
-        dropped.map(async (file) => {
-          const sourcePath = window.socratez.getPathForFile(file);
-          const base64 = sourcePath ? '' : await readFileAsBase64(file);
-          return {
-            name: file.name,
-            sourcePath,
-            base64,
-            mimeType: file.type || '',
-          };
-        })
-      );
-
-      const ingested = await window.socratez.ingestFiles(payload);
-      if (Array.isArray(ingested) && ingested.length > 0) {
-        setAttachments((prev) => [...prev, ...ingested]);
-      }
+      await handleIngestFileList(e.dataTransfer.files);
     }
 
     window.addEventListener('dragenter', onDragEnter);
@@ -223,6 +206,28 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [editingTopic, editSaving]);
 
+  async function handleIngestFileList(fileList) {
+    if (!fileList || fileList.length === 0) return;
+    const files = Array.from(fileList);
+    const payload = await Promise.all(
+      files.map(async (file) => {
+        const sourcePath = window.socratez.getPathForFile(file);
+        const base64 = sourcePath ? '' : await readFileAsBase64(file);
+        return {
+          name: file.name,
+          sourcePath,
+          base64,
+          mimeType: file.type || '',
+        };
+      })
+    );
+
+    const ingested = await window.socratez.ingestFiles(payload);
+    if (Array.isArray(ingested) && ingested.length > 0) {
+      setAttachments((prev) => [...prev, ...ingested]);
+    }
+  }
+
   function handleRemoveAttachment(id) {
     setAttachments((prev) => prev.filter((a) => a.id !== id));
   }
@@ -258,13 +263,21 @@ export default function App() {
   }
 
   async function handleCreateTopic(payload) {
-    const res = await window.socratez.researchTopic(payload);
-    setTopics(res.topics);
-    setGraph(res.graph);
-    setActiveTopicId(res.topic.id);
-    setView('classroom');
-    setSidebarOpen(false);
-    if (res.vectors) setRumination((prev) => ({ ...(prev || {}), vectors: res.vectors }));
+    setNewTopicOpen(false);
+    setResearchingTopic({ title: payload.title });
+    try {
+      const res = await window.socratez.researchTopic(payload);
+      setTopics(res.topics);
+      setGraph(res.graph);
+      setActiveTopicId(res.topic.id);
+      setView('classroom');
+      setSidebarOpen(false);
+      if (res.vectors) setRumination((prev) => ({ ...(prev || {}), vectors: res.vectors }));
+    } catch (err) {
+      console.error('Research topic failed:', err);
+    } finally {
+      setResearchingTopic(null);
+    }
   }
 
   async function handleSaveTopic(topic) {
@@ -437,13 +450,19 @@ export default function App() {
     setContextMenu(null);
     if (renamingId === topic.id) setRenamingId(null);
     if (editingTopic?.id === topic.id) setEditingTopic(null);
-    const res = await window.socratez.deleteTopic(topic.id);
-    const nextTopics =
-      res?.topics || (Array.isArray(res) ? res : topics.filter((t) => t.id !== topic.id));
-    setTopics(nextTopics);
-    if (activeTopicId === topic.id) {
-      const nextActive = nextTopics.find((t) => !t.archived) || nextTopics[0] || null;
-      setActiveTopicId(nextActive ? nextActive.id : null);
+    try {
+      const res = await window.socratez.deleteTopic(topic.id);
+      const nextTopics =
+        res?.topics || (Array.isArray(res) ? res : topics.filter((t) => t.id !== topic.id));
+      setTopics(nextTopics);
+      if (res?.graph) setGraph(res.graph);
+      if (res?.vectors) setRumination((prev) => ({ ...(prev || {}), vectors: res.vectors }));
+      if (activeTopicId === topic.id) {
+        const nextActive = nextTopics.find((t) => !t.archived) || nextTopics[0] || null;
+        setActiveTopicId(nextActive ? nextActive.id : null);
+      }
+    } catch (err) {
+      console.error('Delete topic failed:', err);
     }
   }
 
@@ -846,6 +865,7 @@ export default function App() {
           <NewTopicModal
             defaultExamFormat={profile?.defaultExamFormat}
             attachments={attachments}
+            onAddFiles={handleIngestFileList}
             onRemoveAttachment={handleRemoveAttachment}
             onClose={() => setNewTopicOpen(false)}
             onCreate={handleCreateTopic}
@@ -879,6 +899,11 @@ export default function App() {
       </AnimatePresence>
 
       <AnimatePresence>{isQuickRuminating && <RuminatingOverlay />}</AnimatePresence>
+      <AnimatePresence>
+        {researchingTopic && (
+          <RuminatingOverlay label="Researching…" subtitle={researchingTopic.title} />
+        )}
+      </AnimatePresence>
 
       {/* Topic Right-Click Context Menu */}
       <AnimatePresence>
@@ -887,6 +912,7 @@ export default function App() {
             ref={contextMenuRef}
             className="floating-inspector"
             role="menu"
+            onMouseDown={(e) => e.stopPropagation()}
             initial={{ opacity: 0, scale: 0.96 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.96 }}

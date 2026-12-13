@@ -256,8 +256,23 @@ class VaultService {
       const briefPath = path.join(this.topicsDir, `${id}-brief.md`);
       if (fs.existsSync(jsonPath)) fs.unlinkSync(jsonPath);
       if (fs.existsSync(briefPath)) fs.unlinkSync(briefPath);
+
+      // Prune graph nodes & edges belonging to the deleted topic
+      const graph = this.getGraph();
+      const keptNodes = (graph.nodes || []).filter((n) => n.topicId !== id);
+      const keptIds = new Set(keptNodes.map((n) => n.id));
+      const keptEdges = (graph.edges || []).filter((e) => keptIds.has(e.source) && keptIds.has(e.target));
+      this.saveGraph({ nodes: keptNodes, edges: keptEdges });
+
+      // Prune vector entries belonging to the deleted topic
+      this.vectorStore.entries = (this.vectorStore.entries || []).filter((e) => e.topicId !== id);
+      this.vectorStore.save();
     }
-    return this.listTopics();
+    return {
+      topics: this.listTopics(),
+      graph: this.getGraph(),
+      vectors: this.vectorStore.list(30),
+    };
   }
 
   updateTopicMeta(id, patch) {

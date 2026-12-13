@@ -525,10 +525,29 @@ Return a JSON object with:
     }
   }
 
-  async researchTopic({ title, examFormat, rubric, attachments = [], memoryContext, model, effort, agentInstructions }) {
+  async researchTopic({ title, scope = '', examFormat, rubric, attachments = [], memoryContext, model, effort, agentInstructions }) {
     const prompt = `You are Socrates. Research the topic "${title}" for a learner targeting "${examFormat || 'Deep Mastery'}".
+Scope: ${scope || 'Core essentials'}
 Constraints / Rubric: ${rubric || 'Standard conceptual mastery + clear causal reasoning'}
 Relevant prior learner memory: ${memoryContext || 'None yet'}${formatAttachments(attachments)}
+
+GENERALIZABILITY RULE (CRITICAL):
+- When the learner attaches PDFs, example questions, or past exam sheets, treat them strictly as calibration for style, rigor, and reasoning level—NEVER bind or narrow the curriculum to only those 1–2 question lists.
+- Build broad, generally applicable mastery with rich excess context, underlying mechanisms, related concepts, and adjacent edge cases so the learner can handle ANY unseen question on "${title}".
+
+For EVERY step, design a UNIQUE, topic-specific custom whiteboard "diagram" tailored to the actual subject matter (e.g., cycles, feedback loops, branching trees, paired comparisons, molecular/structural schematics, curves/axes, or multi-step processes).
+STRICTLY FORBIDDEN: Do NOT use a generic 3-box "Start -> Mechanism -> Outcome" template or repeat the same layout across steps.
+
+Diagram JSON schema & layout rules:
+- "viewBox": always "0 0 840 280"
+- "elements": 4 to 9 elements per diagram, choosing from:
+  - { "id": "e1", "type": "box", "x": 60, "y": 90, "w": 180, "h": 64, "label": "Short Label", "sublabel": "optional tiny tag", "role": "primary|accent|muted" }
+  - { "id": "e2", "type": "circle", "cx": 420, "cy": 130, "r": 46, "label": "Node", "sublabel": "", "role": "primary|accent|muted" }
+  - { "id": "e3", "type": "path", "d": "M 248 122 Q 305 84 368 122", "stroke": "ink|accent|muted", "dashed": false, "arrow": true, "label": "optional short arrow label", "labelX": 308, "labelY": 88 }
+  - { "id": "e4", "type": "text", "x": 420, "y": 36, "text": "Short annotation", "size": 12, "role": "muted|accent|ink" }
+- Keep ALL coordinates comfortably inside x: 30..810, y: 24..256.
+- Keep every label concise (<= 24 chars).
+- NEVER overlap boxes or circles. Give generous spacing so arrows and labels stay crisp and legible.
 
 Return a JSON object with:
 {
@@ -542,7 +561,16 @@ Return a JSON object with:
       "expectedTrace": "The key reasoning step the learner should surface",
       "visualConceptA": "Short label A",
       "visualConceptB": "Short label B",
-      "visualGap": "Common misconception"
+      "visualGap": "Common misconception",
+      "diagram": {
+        "viewBox": "0 0 840 280",
+        "elements": [
+          { "id": "e1", "type": "box", "x": 60, "y": 90, "w": 180, "h": 64, "label": "Short Label", "sublabel": "optional tiny tag", "role": "primary" },
+          { "id": "e2", "type": "circle", "cx": 420, "cy": 130, "r": 46, "label": "Node", "sublabel": "", "role": "accent" },
+          { "id": "e3", "type": "path", "d": "M 248 122 Q 305 84 368 122", "stroke": "ink", "dashed": false, "arrow": true, "label": "transforms", "labelX": 308, "labelY": 88 },
+          { "id": "e4", "type": "text", "x": 420, "y": 36, "text": "Short annotation", "size": 12, "role": "muted" }
+        ]
+      }
     }
   ],
   "briefMarkdown": "# Brief: ${title}\\n\\nConcise recall brief in Markdown with ## Key Reasoning Traces to Adopt",
@@ -554,7 +582,7 @@ Return a JSON object with:
     { "source": "slug1", "target": "slug2", "weight": 0.35, "relation": "connects" }
   ]
 }
-Include exactly 3 steps.`;
+Include exactly 3 steps, each with a distinct diagram structure.`;
 
     try {
       const data = await this.promptJson({ prompt, model, effort, systemContext: agentInstructions, timeoutMs: 55000 });
@@ -572,6 +600,8 @@ Include exactly 3 steps.`;
     } catch (err) {
       console.error('[Socrates Antigravity fallback]', err.message);
       const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 22) || 'topic';
+      const shortTitle = title.trim().slice(0, 20) || 'Core Driver';
+      const shortFormat = (examFormat || 'Rubric').trim().slice(0, 14);
       const steps = [
         {
           id: 'step-1',
@@ -579,6 +609,20 @@ Include exactly 3 steps.`;
           explanation: `Don't memorize ${title}—look for the one driver underneath it. Watch what stays constant even when the surface details shift.`,
           checkpointPrompt: `In plain words, what actually drives ${title}, and what breaks if you remove it?`,
           expectedTrace: `Identify the governing mechanism and state the counterfactual when it is absent.`,
+          diagram: {
+            viewBox: '0 0 840 280',
+            elements: [
+              { id: 'e1', type: 'circle', cx: 150, cy: 140, r: 50, label: shortTitle, sublabel: 'governing driver', role: 'accent' },
+              { id: 'e2', type: 'box', x: 330, y: 46, w: 185, h: 60, label: 'Active Mechanism', sublabel: 'driver present', role: 'primary' },
+              { id: 'e3', type: 'box', x: 330, y: 174, w: 185, h: 60, label: 'Counterfactual', sublabel: 'driver removed', role: 'muted' },
+              { id: 'e4', type: 'box', x: 610, y: 46, w: 180, h: 60, label: 'Invariant Effect', sublabel: 'holds reliably', role: 'primary' },
+              { id: 'e5', type: 'box', x: 610, y: 174, w: 180, h: 60, label: 'System Breakdown', sublabel: 'reveals why', role: 'muted' },
+              { id: 'e6', type: 'path', d: 'M 202 122 Q 260 80 324 76', stroke: 'ink', dashed: false, arrow: true, label: 'drives', labelX: 256, labelY: 82 },
+              { id: 'e7', type: 'path', d: 'M 202 158 Q 260 200 324 204', stroke: 'muted', dashed: true, arrow: true, label: 'absent', labelX: 256, labelY: 204 },
+              { id: 'e8', type: 'path', d: 'M 518 76 L 604 76', stroke: 'accent', dashed: false, arrow: true, label: 'produces', labelX: 560, labelY: 64 },
+              { id: 'e9', type: 'path', d: 'M 518 204 L 604 204', stroke: 'muted', dashed: true, arrow: true, label: 'collapses', labelX: 560, labelY: 192 },
+            ],
+          },
           canvasHtml: buildInteractiveCanvasHtml(`${title}: Core Mechanism`, 'Driver', 'Invariant Effect', 'Memorizing without mechanism'),
         },
         {
@@ -587,6 +631,20 @@ Include exactly 3 steps.`;
           explanation: `Most mistakes on ${title} happen when you jump from the start to the outcome and skip the middle link. Pushing an edge case makes that hidden link obvious.`,
           checkpointPrompt: `Which link between input and outcome in ${title} is the easiest to break?`,
           expectedTrace: `Explicitly articulate the intermediate step and name one boundary condition.`,
+          diagram: {
+            viewBox: '0 0 840 280',
+            elements: [
+              { id: 'e1', type: 'circle', cx: 210, cy: 140, r: 48, label: 'Input State', sublabel: 'initial premise', role: 'primary' },
+              { id: 'e2', type: 'circle', cx: 420, cy: 76, r: 46, label: 'Hidden Link', sublabel: 'key transform', role: 'accent' },
+              { id: 'e3', type: 'circle', cx: 630, cy: 140, r: 48, label: 'Edge Stress', sublabel: 'extreme test', role: 'primary' },
+              { id: 'e4', type: 'box', x: 330, y: 190, w: 180, h: 54, label: 'Boundary Limit', sublabel: 'feedback check', role: 'muted' },
+              { id: 'e5', type: 'path', d: 'M 254 116 Q 310 78 370 76', stroke: 'ink', dashed: false, arrow: true, label: 'triggers', labelX: 306, labelY: 78 },
+              { id: 'e6', type: 'path', d: 'M 470 76 Q 530 78 586 116', stroke: 'accent', dashed: false, arrow: true, label: 'pushed to', labelX: 534, labelY: 78 },
+              { id: 'e7', type: 'path', d: 'M 594 176 Q 560 216 516 216', stroke: 'muted', dashed: true, arrow: true, label: 'exposes', labelX: 568, labelY: 214 },
+              { id: 'e8', type: 'path', d: 'M 324 216 Q 268 214 242 182', stroke: 'muted', dashed: true, arrow: true, label: 'qualifies', labelX: 266, labelY: 214 },
+              { id: 'e9', type: 'text', x: 420, y: 26, text: 'Cycle test: push extremes to expose the middle link', size: 12, role: 'muted' },
+            ],
+          },
           canvasHtml: buildInteractiveCanvasHtml(`${title}: Causal Chain`, 'Condition', 'Edge-Case Result', 'Skipping intermediate transform'),
         },
         {
@@ -595,13 +653,26 @@ Include exactly 3 steps.`;
           explanation: `For ${examFormat || 'strict rubrics'}, lock in the cause-and-effect in plain English first. Then tighten your phrasing so every claim carries proof.`,
           checkpointPrompt: `Why does ${title} actually matter in a real ${examFormat || 'exam'} question?`,
           expectedTrace: `Connect mechanism + evidence + bounded conclusion.`,
+          diagram: {
+            viewBox: '0 0 840 280',
+            elements: [
+              { id: 'e1', type: 'text', x: 205, y: 36, text: 'Surface Recall', size: 12, role: 'muted' },
+              { id: 'e2', type: 'text', x: 635, y: 36, text: `${shortFormat} Proof`, size: 12, role: 'accent' },
+              { id: 'e3', type: 'box', x: 75, y: 58, w: 260, h: 64, label: 'Vague Claim', sublabel: 'skips mechanism', role: 'muted' },
+              { id: 'e4', type: 'box', x: 75, y: 162, w: 260, h: 64, label: 'Unbounded Rule', sublabel: 'ignores limits', role: 'muted' },
+              { id: 'e5', type: 'box', x: 505, y: 58, w: 260, h: 64, label: 'Claim + Mechanism', sublabel: 'explicit proof', role: 'accent' },
+              { id: 'e6', type: 'box', x: 505, y: 162, w: 260, h: 64, label: 'Bounded Conclusion', sublabel: 'states scope', role: 'primary' },
+              { id: 'e7', type: 'path', d: 'M 342 90 L 498 90', stroke: 'accent', dashed: false, arrow: true, label: 'add causal proof', labelX: 420, labelY: 78 },
+              { id: 'e8', type: 'path', d: 'M 342 194 L 498 194', stroke: 'ink', dashed: false, arrow: true, label: 'name boundary', labelX: 420, labelY: 182 },
+            ],
+          },
           canvasHtml: buildInteractiveCanvasHtml(`${title}: Rubric Alignment`, 'Raw Reasoning', `${examFormat || 'Rubric'} Answer`, 'Vague phrasing without proof'),
         },
       ];
       return {
         source: 'offline-fallback',
         fallbackReason: err.message,
-        overview: `A structured 3-step struggle sequence for ${title}, tuned for ${examFormat || 'deep mastery'}.`,
+        overview: `A structured 3-step struggle sequence for ${title} (${scope || 'core essentials'}), tuned for ${examFormat || 'deep mastery'}.`,
         steps,
         briefMarkdown: `# Brief: ${title}\n\n## Core Mechanism\n- Separate the governing driver from surface outcomes.\n\n## Key Reasoning Traces to Adopt\n- **Counterfactual check:** State what fails if the main premise is removed.\n- **Causal bridge:** Never jump from premise to conclusion without the intermediate mechanism.\n- **Rubric framing (${examFormat || 'Standard'}):** Lead with the claim, back it with the mechanism, close with boundary conditions.\n`,
         practicePrompt: `Write a concise ${examFormat || 'structured'} response explaining ${title}, explicitly stating the causal mechanism and one boundary condition where the standard model must be qualified.${rubric ? ` Rubric: ${rubric}` : ''}`,
@@ -618,12 +689,19 @@ Include exactly 3 steps.`;
     }
   }
 
-  async evaluateCheckpoint({ topicTitle, stepTitle, checkpointPrompt, expectedTrace, userTrace, attachments = [], model, effort, agentInstructions }) {
+  async evaluateCheckpoint({ topicTitle, stepTitle, checkpointPrompt, expectedTrace, userTrace, diagramElements = [], attachments = [], model, effort, agentInstructions }) {
+    const diagramContext =
+      Array.isArray(diagramElements) && diagramElements.length > 0
+        ? `\nCurrent whiteboard diagram elements (use their exact "id" values for elementUpdates and pointer.targetId):\n${diagramElements
+            .map((el) => `- ${el.id}: "${el.label || ''}"`)
+            .join('\n')}\n`
+        : '';
+
     const prompt = `You are Socrates evaluating a learner's reasoning trace. Struggle is required—do NOT hand over the answer if they missed a step; nudge them clearly.
 Topic: ${topicTitle}
 Step: ${stepTitle}
 Question: ${checkpointPrompt}
-Target trace: ${expectedTrace}
+Target trace: ${expectedTrace}${diagramContext}
 Learner's reasoning trace:
 """
 ${userTrace}
@@ -637,6 +715,9 @@ Return JSON:
   "followUpNudge": "One short conversational nudge",
   "confidenceDelta": 0.15,
   "boardDiff": {
+    "elementUpdates": {
+      "<elementId>": { "status": "reinforced|corrected|removed", "label": "optional updated concise label" }
+    },
     "nodeUpdates": {
       "start": { "status": "neutral|reinforced|corrected|removed", "label": "" },
       "mechanism": { "status": "neutral|reinforced|corrected|removed", "label": "" },
@@ -644,9 +725,10 @@ Return JSON:
     },
     "addition": { "label": "Optional short 2-5 word added concept if missing (or empty string)", "tone": "orange|green" },
     "pointer": {
+      "targetId": "<matching element id from current whiteboard diagram, or empty string>",
       "target": "start|mechanism|outcome",
       "tone": "orange|green",
-      "note": "Short 3-6 word direct whiteboard callout pointing at that node"
+      "note": "Short 3-6 word direct whiteboard callout pointing at that element"
     }
   }
 }`;
@@ -658,35 +740,56 @@ Return JSON:
       console.error('[Socrates Antigravity fallback]', err.message);
       const len = userTrace.trim().split(/\s+/).length;
       const verdict = len >= 22 ? 'strong' : len >= 10 ? 'partial' : 'gap';
+      const elList = Array.isArray(diagramElements) ? diagramElements : [];
+      const firstId = elList[0]?.id || '';
+      const focusId = elList[1]?.id || firstId;
+      const lastId = elList[elList.length - 1]?.id || focusId;
+
+      const elementUpdates = {};
+      if (verdict === 'strong') {
+        elList.slice(0, 3).forEach((el) => {
+          if (el?.id) elementUpdates[el.id] = { status: 'reinforced' };
+        });
+      } else if (verdict === 'partial') {
+        if (firstId) elementUpdates[firstId] = { status: 'reinforced' };
+        if (focusId) elementUpdates[focusId] = { status: 'corrected' };
+      } else {
+        if (focusId) elementUpdates[focusId] = { status: 'corrected' };
+        if (lastId && lastId !== focusId) elementUpdates[lastId] = { status: 'removed' };
+      }
+
       const boardDiff =
         verdict === 'strong'
           ? {
+              elementUpdates,
               nodeUpdates: {
                 start: { status: 'reinforced', label: '' },
                 mechanism: { status: 'reinforced', label: '' },
                 outcome: { status: 'reinforced', label: '' },
               },
               addition: { label: '', tone: 'green' },
-              pointer: { target: 'mechanism', tone: 'green', note: 'Solid causal link' },
+              pointer: { targetId: focusId, target: 'mechanism', tone: 'green', note: 'Solid causal link' },
             }
           : verdict === 'partial'
             ? {
+                elementUpdates,
                 nodeUpdates: {
                   start: { status: 'reinforced', label: '' },
                   mechanism: { status: 'corrected', label: '' },
                   outcome: { status: 'neutral', label: '' },
                 },
                 addition: { label: 'Missing causal step', tone: 'orange' },
-                pointer: { target: 'mechanism', tone: 'orange', note: 'Spell out this link' },
+                pointer: { targetId: focusId, target: 'mechanism', tone: 'orange', note: 'Spell out this link' },
               }
             : {
+                elementUpdates,
                 nodeUpdates: {
                   start: { status: 'neutral', label: '' },
                   mechanism: { status: 'corrected', label: '' },
                   outcome: { status: 'removed', label: '' },
                 },
                 addition: { label: 'Core mechanism needed', tone: 'orange' },
-                pointer: { target: 'mechanism', tone: 'orange', note: 'Start with the mechanism' },
+                pointer: { targetId: focusId, target: 'mechanism', tone: 'orange', note: 'Start with the mechanism' },
               };
       return {
         source: 'offline-fallback',
@@ -954,6 +1057,15 @@ Current Whiteboard Explanation: ${explanation || ''}
 Learner's Question: "${question || ''}"${formatAttachments(attachments)}
 
 Answer directly and concisely like a great human teacher sketching on a whiteboard—keep it bite-sized, crisp, and concrete while preserving productive thinking.
+Also sketch a UNIQUE, bespoke "diagram" tailored specifically to the learner's question (do NOT use a generic 3-box "Start -> Mechanism -> Outcome" row—pick a structure that illuminates the question: branching contrast, zoom-in cycle, paired comparison, structural schematic, etc.).
+
+Diagram JSON schema & layout rules:
+- "viewBox": "0 0 840 280"
+- "elements": 4 to 9 elements inside x: 30..810, y: 24..256, concise labels (<= 24 chars), NEVER overlap boxes/circles:
+  - { "id": "e1", "type": "box", "x": 60, "y": 90, "w": 180, "h": 64, "label": "Short Label", "sublabel": "optional tiny tag", "role": "primary|accent|muted" }
+  - { "id": "e2", "type": "circle", "cx": 420, "cy": 130, "r": 46, "label": "Node", "sublabel": "", "role": "primary|accent|muted" }
+  - { "id": "e3", "type": "path", "d": "M 248 122 Q 305 84 368 122", "stroke": "ink|accent|muted", "dashed": false, "arrow": true, "label": "optional short arrow label", "labelX": 308, "labelY": 88 }
+  - { "id": "e4", "type": "text", "x": 420, "y": 36, "text": "Short annotation", "size": 12, "role": "muted|accent|ink" }
 
 Return JSON:
 {
@@ -961,7 +1073,16 @@ Return JSON:
   "conceptA": "Short 2-3 word left node label",
   "conceptB": "Short 2-3 word right node label",
   "bridgeLabel": "Short 2-3 word middle mechanism label",
-  "callout": "Short 4-7 word whiteboard annotation"
+  "callout": "Short 4-7 word whiteboard annotation",
+  "diagram": {
+    "viewBox": "0 0 840 280",
+    "elements": [
+      { "id": "e1", "type": "circle", "cx": 220, "cy": 140, "r": 46, "label": "Focus Node", "sublabel": "", "role": "accent" },
+      { "id": "e2", "type": "box", "x": 460, "y": 60, "w": 200, "h": 58, "label": "Case A", "sublabel": "", "role": "primary" },
+      { "id": "e3", "type": "box", "x": 460, "y": 168, "w": 200, "h": 58, "label": "Case B", "sublabel": "", "role": "muted" },
+      { "id": "e4", "type": "path", "d": "M 270 124 Q 350 90 454 90", "stroke": "ink", "dashed": false, "arrow": true, "label": "holds", "labelX": 360, "labelY": 88 }
+    ]
+  }
 }`;
 
     try {
@@ -973,13 +1094,15 @@ Return JSON:
         conceptB: data.conceptB || '',
         bridgeLabel: data.bridgeLabel || '',
         callout: data.callout || '',
+        diagram: data.diagram || null,
       };
     } catch (err) {
       console.error('[Socrates Antigravity fallback]', err.message);
       const topic = (topicTitle || 'this concept').trim();
       const q = (question || '').trim();
-      const shortTopic = topic.split(/\s+/).slice(0, 3).join(' ');
+      const shortTopic = topic.split(/\s+/).slice(0, 3).join(' ').slice(0, 22);
       const shortQuestion = q ? q.replace(/[?!.]+$/, '').slice(0, 60) : 'this mechanism';
+      const shortQLabel = q ? q.replace(/[?!.]+$/, '').split(/\s+/).slice(0, 3).join(' ').slice(0, 22) : 'Key Question';
       return {
         source: 'offline-fallback',
         fallbackReason: err.message,
@@ -990,6 +1113,18 @@ Return JSON:
         conceptB: 'Key Outcome',
         bridgeLabel: 'Causal Bridge',
         callout: q ? `Check: ${shortQuestion.split(/\s+/).slice(0, 5).join(' ')}` : `Trace the link in ${shortTopic}`,
+        diagram: {
+          viewBox: '0 0 840 280',
+          elements: [
+            { id: 'e1', type: 'text', x: 420, y: 32, text: `Zoom-in: ${shortQLabel}`, size: 12, role: 'accent' },
+            { id: 'e2', type: 'circle', cx: 190, cy: 146, r: 50, label: shortTopic || 'Core Driver', sublabel: 'governing rule', role: 'accent' },
+            { id: 'e3', type: 'box', x: 390, y: 58, w: 220, h: 60, label: 'Standard Case', sublabel: 'mechanism intact', role: 'primary' },
+            { id: 'e4', type: 'box', x: 390, y: 174, w: 220, h: 60, label: 'Boundary Test', sublabel: 'assumption shifted', role: 'muted' },
+            { id: 'e5', type: 'path', d: 'M 244 128 Q 310 92 384 88', stroke: 'ink', dashed: false, arrow: true, label: 'follows', labelX: 312, labelY: 90 },
+            { id: 'e6', type: 'path', d: 'M 244 164 Q 310 200 384 204', stroke: 'accent', dashed: true, arrow: true, label: 'stress test', labelX: 312, labelY: 204 },
+            { id: 'e7', type: 'text', x: 705, y: 146, text: 'Compare both paths', size: 12, role: 'muted' },
+          ],
+        },
       };
     }
   }

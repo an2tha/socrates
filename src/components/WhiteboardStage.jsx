@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useId } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ArrowCounterClockwise, CheckCircle } from '@phosphor-icons/react';
 import { SPRING_UI } from '../lib/springs';
@@ -18,9 +18,40 @@ function toTimestamp(val) {
   return Number.isNaN(parsed) ? 0 : parsed;
 }
 
-function getNodeDiff(boardDiff, key) {
-  if (!boardDiff) return { status: 'unchanged', label: '' };
-  const raw = boardDiff.nodes?.[key] || boardDiff[key] || null;
+function parseViewBox(viewBoxStr) {
+  const parts = String(viewBoxStr || '0 0 840 280')
+    .trim()
+    .split(/[\s,]+/)
+    .map(Number);
+  if (parts.length === 4 && parts.every((n) => Number.isFinite(n))) {
+    return { x: parts[0], y: parts[1], width: parts[2], height: parts[3] };
+  }
+  return { x: 0, y: 0, width: 840, height: 280 };
+}
+
+function estimatePathMidpoint(d) {
+  const nums = String(d || '').match(/-?\d*\.?\d+/g)?.map(Number) || [];
+  if (nums.length >= 4) {
+    const x1 = nums[0];
+    const y1 = nums[1];
+    const x2 = nums[nums.length - 2];
+    const y2 = nums[nums.length - 1];
+    if ([x1, y1, x2, y2].every(Number.isFinite)) {
+      return { cx: (x1 + x2) / 2, cy: (y1 + y2) / 2 };
+    }
+  }
+  return { cx: 420, cy: 140 };
+}
+
+function getElementDiff(boardDiff, id) {
+  if (!boardDiff || !id) return { status: 'unchanged', label: '' };
+  const raw =
+    boardDiff.elementUpdates?.[id] ||
+    boardDiff.elements?.[id] ||
+    boardDiff.nodeUpdates?.[id] ||
+    boardDiff.nodes?.[id] ||
+    boardDiff[id] ||
+    null;
   if (!raw || typeof raw !== 'object') return { status: 'unchanged', label: '' };
   return {
     status: raw.status || 'unchanged',
@@ -32,7 +63,12 @@ function resolveDiffTone(explicitTone, fallbackStatus, verdict) {
   if (explicitTone === 'reinforcement' || explicitTone === 'green' || explicitTone === 'reinforced') {
     return 'green';
   }
-  if (explicitTone === 'correction' || explicitTone === 'orange' || explicitTone === 'corrected' || explicitTone === 'removed') {
+  if (
+    explicitTone === 'correction' ||
+    explicitTone === 'orange' ||
+    explicitTone === 'corrected' ||
+    explicitTone === 'removed'
+  ) {
     return 'orange';
   }
   if (fallbackStatus === 'reinforced') return 'green';
@@ -40,11 +76,122 @@ function resolveDiffTone(explicitTone, fallbackStatus, verdict) {
   return verdict === 'strong' ? 'green' : 'orange';
 }
 
-const POINTER_GEOMETRY = {
-  start: { cx: 126, tipY: 38, noteX: 11 },
-  mechanism: { cx: 422, tipY: 30, noteX: 307 },
-  outcome: { cx: 714, tipY: 38, noteX: 599 },
-};
+function synthesizeFallbackDiagram(step, liveUpdate, isMastered) {
+  const conceptA = liveUpdate?.conceptA || step?.visualConceptA || step?.conceptA || 'Core Driver';
+  const bridgeLabel = liveUpdate?.bridgeLabel || step?.bridgeLabel || 'Mechanism';
+  const conceptB = liveUpdate?.conceptB || step?.visualConceptB || step?.conceptB || 'Key Outcome';
+
+  return {
+    viewBox: '0 0 840 190',
+    elements: [
+      {
+        id: 'start',
+        type: 'box',
+        x: 24,
+        y: 44,
+        width: 210,
+        height: 100,
+        rx: 14,
+        label: conceptA,
+        sublabel: 'Start',
+      },
+      {
+        id: 'arrow-1',
+        type: 'path',
+        d: 'M 240 94 Q 274 74, 308 90',
+        arrow: true,
+      },
+      {
+        id: 'mechanism',
+        type: 'box',
+        x: 315,
+        y: 38,
+        width: 210,
+        height: 110,
+        rx: 14,
+        label: bridgeLabel,
+        sublabel: 'Mechanism',
+        accent: true,
+      },
+      {
+        id: 'arrow-2',
+        type: 'path',
+        d: 'M 532 90 Q 566 74, 600 94',
+        arrow: true,
+      },
+      {
+        id: 'outcome',
+        type: 'box',
+        x: 606,
+        y: 44,
+        width: 210,
+        height: 100,
+        rx: 14,
+        label: conceptB,
+        sublabel: 'Outcome',
+        tone: isMastered ? 'green' : undefined,
+      },
+    ],
+  };
+}
+
+function getElementGeometry(el) {
+  if (!el || typeof el !== 'object') return null;
+  if (el.type === 'box') {
+    const x = Number(el.x) || 0;
+    const y = Number(el.y) || 0;
+    const width = Number(el.width ?? el.w) || 180;
+    const height = Number(el.height ?? el.h) || 84;
+    return {
+      cx: x + width / 2,
+      cy: y + height / 2,
+      topY: y,
+      leftX: x,
+      rightX: x + width,
+      bottomY: y + height,
+    };
+  }
+  if (el.type === 'circle') {
+    const cx = Number(el.cx) || 0;
+    const cy = Number(el.cy) || 0;
+    const r = Number(el.r) || 48;
+    return {
+      cx,
+      cy,
+      topY: cy - r,
+      leftX: cx - r,
+      rightX: cx + r,
+      bottomY: cy + r,
+    };
+  }
+  if (el.type === 'text') {
+    const x = Number(el.x) || 0;
+    const y = Number(el.y) || 0;
+    return {
+      cx: x,
+      cy: y - 6,
+      topY: y - 18,
+      leftX: x - 56,
+      rightX: x + 56,
+      bottomY: y + 4,
+    };
+  }
+  if (el.type === 'path') {
+    const hasLabelCoords = Number.isFinite(Number(el.labelX)) && Number.isFinite(Number(el.labelY));
+    const mid = hasLabelCoords
+      ? { cx: Number(el.labelX), cy: Number(el.labelY) }
+      : estimatePathMidpoint(el.d);
+    return {
+      cx: mid.cx,
+      cy: mid.cy,
+      topY: mid.cy - 10,
+      leftX: mid.cx - 30,
+      rightX: mid.cx + 30,
+      bottomY: mid.cy + 10,
+    };
+  }
+  return null;
+}
 
 export default function WhiteboardStage({
   step,
@@ -55,6 +202,9 @@ export default function WhiteboardStage({
   isMastered = false,
   onReplay,
 }) {
+  const rawUid = useId();
+  const uid = rawUid.replace(/[^a-zA-Z0-9_-]/g, '');
+
   const [replayKey, setReplayKey] = useState(0);
   const [bubbleExpanded, setBubbleExpanded] = useState(false);
   const [isDark, setIsDark] = useState(() =>
@@ -97,50 +247,80 @@ export default function WhiteboardStage({
   const activeBoardDiff = !hasNewerLiveUpdate ? checkpoint?.boardDiff || null : null;
   const diffVersion = checkpoint?.updatedAt || 'none';
 
-  const baseConceptA =
-    liveUpdate?.conceptA || step?.visualConceptA || step?.conceptA || 'Core Driver';
-  const baseBridgeLabel =
-    liveUpdate?.bridgeLabel || step?.bridgeLabel || 'Mechanism';
-  const baseConceptB =
-    liveUpdate?.conceptB || step?.visualConceptB || step?.conceptB || 'Key Outcome';
+  // Resolve custom agent-generated diagram (or synthesize clean fallback for older topics)
+  const rawDiagram =
+    (liveUpdate?.diagram?.elements?.length ? liveUpdate.diagram : null) ||
+    (step?.diagram?.elements?.length ? step.diagram : null) ||
+    (step ? synthesizeFallbackDiagram(step, liveUpdate, isMastered) : null);
 
-  const startDiff = getNodeDiff(activeBoardDiff, 'start');
-  const mechanismDiff = getNodeDiff(activeBoardDiff, 'mechanism');
-  const outcomeDiff = getNodeDiff(activeBoardDiff, 'outcome');
+  const viewBoxStr = rawDiagram?.viewBox || '0 0 840 280';
+  const vb = parseViewBox(viewBoxStr);
+  const elements = rawDiagram?.elements || [];
 
-  const conceptA =
-    startDiff.status === 'corrected' && startDiff.label ? startDiff.label : baseConceptA;
-  const bridgeLabel =
-    mechanismDiff.status === 'corrected' && mechanismDiff.label
-      ? mechanismDiff.label
-      : baseBridgeLabel;
-  const conceptB =
-    outcomeDiff.status === 'corrected' && outcomeDiff.label ? outcomeDiff.label : baseConceptB;
+  // Map element IDs to their geometry for pointer targeting
+  const geometryById = new Map();
+  const shapeElements = [];
+  for (const el of elements) {
+    const geo = getElementGeometry(el);
+    if (el?.id && geo) {
+      geometryById.set(el.id, geo);
+    }
+    if ((el?.type === 'box' || el?.type === 'circle') && geo) {
+      shapeElements.push({ el, geo });
+    }
+  }
 
-  const pointerTargetKey = activeBoardDiff?.pointer?.target || activeBoardDiff?.pointer?.node || '';
+  // Resolve pointer callout target
+  const pointerTargetKey =
+    activeBoardDiff?.pointer?.target ||
+    activeBoardDiff?.pointer?.elementId ||
+    activeBoardDiff?.pointer?.node ||
+    '';
   const pointerNote = (
     activeBoardDiff?.pointer?.note ||
     activeBoardDiff?.pointer?.text ||
     activeBoardDiff?.pointer?.label ||
     ''
   ).trim();
-  const pointerGeo = POINTER_GEOMETRY[pointerTargetKey] || null;
+
+  let pointerGeo = pointerTargetKey ? geometryById.get(pointerTargetKey) || null : null;
+  let resolvedPointerTargetId = pointerGeo ? pointerTargetKey : '';
+  if (!pointerGeo && pointerTargetKey && shapeElements.length > 0) {
+    if (pointerTargetKey === 'start') {
+      pointerGeo = shapeElements[0].geo;
+      resolvedPointerTargetId = shapeElements[0].el.id;
+    } else if (pointerTargetKey === 'mechanism') {
+      const mid = shapeElements[Math.floor(shapeElements.length / 2)];
+      pointerGeo = mid.geo;
+      resolvedPointerTargetId = mid.el.id;
+    } else if (pointerTargetKey === 'outcome') {
+      const last = shapeElements[shapeElements.length - 1];
+      pointerGeo = last.geo;
+      resolvedPointerTargetId = last.el.id;
+    }
+  }
+
   const hasPointer = Boolean(pointerGeo && pointerNote);
-  const pointerNodeStatus =
-    pointerTargetKey === 'start'
-      ? startDiff.status
-      : pointerTargetKey === 'mechanism'
-        ? mechanismDiff.status
-        : pointerTargetKey === 'outcome'
-          ? outcomeDiff.status
-          : 'unchanged';
+  const pointerTargetDiff = getElementDiff(activeBoardDiff, resolvedPointerTargetId || pointerTargetKey);
   const pointerTone = resolveDiffTone(
     activeBoardDiff?.pointer?.tone || activeBoardDiff?.pointer?.kind || activeBoardDiff?.pointer?.type,
-    pointerNodeStatus,
+    pointerTargetDiff.status,
     checkpoint?.verdict
   );
   const pointerColor = pointerTone === 'green' ? diffColors.green : diffColors.orange;
   const pointerTint = pointerTone === 'green' ? diffColors.greenTint : diffColors.orangeTint;
+
+  // Compute pointer pill & curved arrow path coordinates
+  const pointerPillWidth = 228;
+  const pointerNoteX = pointerGeo
+    ? Math.max(vb.x + 6, Math.min(pointerGeo.cx - pointerPillWidth / 2, vb.x + vb.width - pointerPillWidth - 6))
+    : vb.x;
+  const pointerNoteY = vb.y - 58;
+  const pointerAnchorX = pointerNoteX + pointerPillWidth / 2;
+  const pointerTipX = pointerGeo ? pointerGeo.cx : 0;
+  const pointerTipY = pointerGeo ? Math.max(vb.y + 4, pointerGeo.topY - 6) : 0;
+  const pointerCtrlX = (pointerAnchorX + pointerTipX) / 2 - 14;
+  const pointerCtrlY = (pointerNoteY + 44 + pointerTipY) / 2;
 
   const additionLabel = (activeBoardDiff?.addition?.label || '').trim();
   const additionTone = resolveDiffTone(
@@ -172,64 +352,477 @@ export default function WhiteboardStage({
     ? `${step.id}-${hasNewerLiveUpdate ? `live-${liveUpdate?.version || 0}` : `cp-${diffVersion}`}-${replayKey}`
     : `empty-narration-${replayKey}`;
 
-  function getNodeVisuals(status, defaults) {
-    if (status === 'reinforced') {
+  function getShapeVisuals(el, diffStatus) {
+    if (diffStatus === 'reinforced') {
       return {
         fill: diffColors.greenTint,
         fillOpacity: 1,
         stroke: diffColors.green,
-        eyebrowColor: diffColors.green,
-        groupAnimate: { scale: [1, 1.04, 1], opacity: 1 },
+        sublabelColor: diffColors.green,
+        groupAnimate: { scale: [1, 1.045, 1], opacity: 1 },
         groupTransition: { duration: 0.48, ease: SKETCH_EASE },
       };
     }
-    if (status === 'corrected') {
+    if (diffStatus === 'corrected') {
       return {
         fill: diffColors.orangeTint,
         fillOpacity: 1,
         stroke: diffColors.orange,
-        eyebrowColor: diffColors.orange,
+        sublabelColor: diffColors.orange,
         groupAnimate: { scale: 1, opacity: 1 },
         groupTransition: { duration: 0.32, ease: SKETCH_EASE },
       };
     }
-    if (status === 'removed') {
+    if (diffStatus === 'removed') {
       return {
         fill: diffColors.orangeTint,
         fillOpacity: 0.7,
         stroke: diffColors.orange,
-        eyebrowColor: diffColors.orange,
+        sublabelColor: diffColors.orange,
         groupAnimate: { scale: 0.94, opacity: 0.38 },
         groupTransition: { duration: 0.36, ease: SKETCH_EASE },
       };
     }
+
+    const isAccent = el.accent === true || el.emphasis === true || el.tone === 'accent';
+    const isGreen = el.tone === 'green' || el.tone === 'success';
+    const isOrange = el.tone === 'orange' || el.tone === 'warning';
+
+    if (isGreen) {
+      return {
+        fill: 'var(--status-green-bg)',
+        fillOpacity: 1,
+        stroke: 'var(--status-green)',
+        sublabelColor: 'var(--status-green)',
+        groupAnimate: { scale: 1, opacity: 1 },
+        groupTransition: { duration: 0.3, ease: SKETCH_EASE },
+      };
+    }
+    if (isOrange) {
+      return {
+        fill: diffColors.orangeTint,
+        fillOpacity: 1,
+        stroke: diffColors.orange,
+        sublabelColor: diffColors.orange,
+        groupAnimate: { scale: 1, opacity: 1 },
+        groupTransition: { duration: 0.3, ease: SKETCH_EASE },
+      };
+    }
+    if (isAccent) {
+      return {
+        fill: 'var(--accent-tint)',
+        fillOpacity: 1,
+        stroke: 'var(--accent)',
+        sublabelColor: 'var(--accent-text)',
+        groupAnimate: { scale: 1, opacity: 1 },
+        groupTransition: { duration: 0.3, ease: SKETCH_EASE },
+      };
+    }
+
     return {
-      ...defaults,
+      fill: 'var(--bg-surface)',
+      fillOpacity: 0.86,
+      stroke: 'var(--label)',
+      sublabelColor: 'var(--label-3)',
       groupAnimate: { scale: 1, opacity: 1 },
       groupTransition: { duration: 0.3, ease: SKETCH_EASE },
     };
   }
 
-  const startVisuals = getNodeVisuals(startDiff.status, {
-    fill: 'var(--bg-surface)',
-    fillOpacity: 0.84,
-    stroke: 'var(--label)',
-    eyebrowColor: 'var(--label-3)',
-  });
+  function getPathStrokeAndMarker(el, diffStatus) {
+    if (diffStatus === 'reinforced') {
+      return { stroke: diffColors.green, marker: `url(#${uid}-arrow-green)` };
+    }
+    if (diffStatus === 'corrected' || diffStatus === 'removed') {
+      return { stroke: diffColors.orange, marker: `url(#${uid}-arrow-orange)` };
+    }
+    if (el.accent === true || el.tone === 'accent') {
+      return { stroke: 'var(--accent)', marker: `url(#${uid}-arrow-accent)` };
+    }
+    if (el.tone === 'green') {
+      return { stroke: diffColors.green, marker: `url(#${uid}-arrow-green)` };
+    }
+    if (el.tone === 'orange') {
+      return { stroke: diffColors.orange, marker: `url(#${uid}-arrow-orange)` };
+    }
+    return { stroke: 'var(--label-2)', marker: `url(#${uid}-arrow-neutral)` };
+  }
 
-  const mechanismVisuals = getNodeVisuals(mechanismDiff.status, {
-    fill: 'var(--accent-tint)',
-    fillOpacity: 1,
-    stroke: 'var(--accent)',
-    eyebrowColor: 'var(--accent-text)',
-  });
+  function renderDiagramElement(el, idx) {
+    if (!el || typeof el !== 'object') return null;
+    const key = el.id || `${el.type || 'el'}-${idx}`;
+    const delay = 0.1 + idx * 0.14;
+    const diff = getElementDiff(activeBoardDiff, el.id);
 
-  const outcomeVisuals = getNodeVisuals(outcomeDiff.status, {
-    fill: isMastered ? 'var(--status-green-bg)' : 'var(--bg-surface)',
-    fillOpacity: isMastered ? 1 : 0.84,
-    stroke: isMastered ? 'var(--status-green)' : 'var(--label)',
-    eyebrowColor: isMastered ? 'var(--status-green)' : 'var(--label-3)',
-  });
+    if (el.type === 'box') {
+      const x = Number(el.x) || 0;
+      const y = Number(el.y) || 0;
+      const width = Number(el.width ?? el.w) || 180;
+      const height = Number(el.height ?? el.h) || 84;
+      const rx = Number.isFinite(Number(el.rx)) ? Number(el.rx) : 14;
+      const cx = x + width / 2;
+      const cy = y + height / 2;
+      const visuals = getShapeVisuals(el, diff.status);
+      const displayLabel = diff.status === 'corrected' && diff.label ? diff.label : el.label || '';
+      const sublabel = el.sublabel || '';
+
+      return (
+        <g key={key}>
+          <motion.g
+            animate={visuals.groupAnimate}
+            transition={visuals.groupTransition}
+            style={{ transformOrigin: `${cx}px ${cy}px` }}
+          >
+            <motion.rect
+              x={x}
+              y={y}
+              width={width}
+              height={height}
+              rx={rx}
+              ry={rx}
+              fill={visuals.fill}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: visuals.fillOpacity }}
+              transition={{ delay: delay + 0.16, duration: 0.28 }}
+            />
+            <motion.rect
+              x={x}
+              y={y}
+              width={width}
+              height={height}
+              rx={rx}
+              ry={rx}
+              fill="none"
+              stroke={visuals.stroke}
+              strokeWidth={el.accent ? 2.3 : 2.0}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              initial={{ pathLength: 0, opacity: 0 }}
+              animate={{ pathLength: 1, opacity: 0.94 }}
+              transition={{ delay, duration: 0.48, ease: SKETCH_EASE }}
+            />
+            {(displayLabel || sublabel) && (
+              <foreignObject
+                x={x + 8}
+                y={y + 6}
+                width={Math.max(24, width - 16)}
+                height={Math.max(24, height - 12)}
+              >
+                <motion.div
+                  initial={{ opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: delay + 0.14, duration: 0.26 }}
+                  style={{
+                    width: '100%',
+                    height: '100%',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    textAlign: 'center',
+                    padding: '0 4px',
+                    gap: 3,
+                    fontFamily: 'var(--font-ui)',
+                  }}
+                >
+                  {sublabel && (
+                    <span
+                      style={{
+                        fontSize: '10px',
+                        fontWeight: 600,
+                        letterSpacing: '0.055em',
+                        textTransform: 'uppercase',
+                        color: visuals.sublabelColor,
+                        lineHeight: 1.2,
+                      }}
+                    >
+                      {sublabel}
+                    </span>
+                  )}
+                  {displayLabel && (
+                    <AnimatePresence mode="wait">
+                      <motion.span
+                        key={`${key}-${displayLabel}-${diff.status === 'corrected' ? diffVersion : 'base'}`}
+                        initial={{ opacity: 0, y: 8, scale: 0.92 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: -8, scale: 0.92 }}
+                        transition={{ duration: 0.28, ease: SKETCH_EASE }}
+                        style={{
+                          fontSize: width < 140 ? '12.5px' : '14px',
+                          fontWeight: 600,
+                          lineHeight: 1.24,
+                          letterSpacing: '-0.014em',
+                          color: 'var(--label)',
+                          display: 'inline-block',
+                          wordBreak: 'break-word',
+                        }}
+                      >
+                        {displayLabel}
+                      </motion.span>
+                    </AnimatePresence>
+                  )}
+                </motion.div>
+              </foreignObject>
+            )}
+          </motion.g>
+          {diff.status === 'removed' && (
+            <motion.path
+              key={`${key}-strike-${diffVersion}`}
+              d={`M ${x + 6} ${y + height * 0.66} Q ${cx} ${cy - 4}, ${x + width - 6} ${y + height * 0.34}`}
+              fill="none"
+              stroke={diffColors.orange}
+              strokeWidth="2.8"
+              strokeLinecap="round"
+              initial={{ pathLength: 0, opacity: 0 }}
+              animate={{ pathLength: 1, opacity: 0.95 }}
+              transition={{ delay: 0.12, duration: 0.38, ease: SKETCH_EASE }}
+            />
+          )}
+        </g>
+      );
+    }
+
+    if (el.type === 'circle') {
+      const cx = Number(el.cx) || 0;
+      const cy = Number(el.cy) || 0;
+      const r = Number(el.r) || 48;
+      const visuals = getShapeVisuals(el, diff.status);
+      const displayLabel = diff.status === 'corrected' && diff.label ? diff.label : el.label || '';
+      const sublabel = el.sublabel || '';
+      const boxSize = Math.max(28, r * 1.62);
+
+      return (
+        <g key={key}>
+          <motion.g
+            animate={visuals.groupAnimate}
+            transition={visuals.groupTransition}
+            style={{ transformOrigin: `${cx}px ${cy}px` }}
+          >
+            <motion.circle
+              cx={cx}
+              cy={cy}
+              r={r}
+              fill={visuals.fill}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: visuals.fillOpacity }}
+              transition={{ delay: delay + 0.16, duration: 0.28 }}
+            />
+            <motion.circle
+              cx={cx}
+              cy={cy}
+              r={r}
+              fill="none"
+              stroke={visuals.stroke}
+              strokeWidth={el.accent ? 2.3 : 2.0}
+              strokeLinecap="round"
+              initial={{ pathLength: 0, opacity: 0 }}
+              animate={{ pathLength: 1, opacity: 0.94 }}
+              transition={{ delay, duration: 0.48, ease: SKETCH_EASE }}
+            />
+            {(displayLabel || sublabel) && (
+              <foreignObject
+                x={cx - boxSize / 2}
+                y={cy - boxSize / 2}
+                width={boxSize}
+                height={boxSize}
+              >
+                <motion.div
+                  initial={{ opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: delay + 0.14, duration: 0.26 }}
+                  style={{
+                    width: '100%',
+                    height: '100%',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    textAlign: 'center',
+                    padding: '0 2px',
+                    gap: 2,
+                    fontFamily: 'var(--font-ui)',
+                  }}
+                >
+                  {sublabel && (
+                    <span
+                      style={{
+                        fontSize: '9.5px',
+                        fontWeight: 600,
+                        letterSpacing: '0.05em',
+                        textTransform: 'uppercase',
+                        color: visuals.sublabelColor,
+                        lineHeight: 1.15,
+                      }}
+                    >
+                      {sublabel}
+                    </span>
+                  )}
+                  {displayLabel && (
+                    <AnimatePresence mode="wait">
+                      <motion.span
+                        key={`${key}-${displayLabel}-${diff.status === 'corrected' ? diffVersion : 'base'}`}
+                        initial={{ opacity: 0, y: 6, scale: 0.92 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: -6, scale: 0.92 }}
+                        transition={{ duration: 0.28, ease: SKETCH_EASE }}
+                        style={{
+                          fontSize: r < 42 ? '11.5px' : '13px',
+                          fontWeight: 600,
+                          lineHeight: 1.2,
+                          letterSpacing: '-0.012em',
+                          color: 'var(--label)',
+                          display: 'inline-block',
+                          wordBreak: 'break-word',
+                        }}
+                      >
+                        {displayLabel}
+                      </motion.span>
+                    </AnimatePresence>
+                  )}
+                </motion.div>
+              </foreignObject>
+            )}
+          </motion.g>
+          {diff.status === 'removed' && (
+            <motion.path
+              key={`${key}-strike-${diffVersion}`}
+              d={`M ${cx - r * 0.78} ${cy + r * 0.36} Q ${cx} ${cy - 4}, ${cx + r * 0.78} ${cy - r * 0.36}`}
+              fill="none"
+              stroke={diffColors.orange}
+              strokeWidth="2.8"
+              strokeLinecap="round"
+              initial={{ pathLength: 0, opacity: 0 }}
+              animate={{ pathLength: 1, opacity: 0.95 }}
+              transition={{ delay: 0.12, duration: 0.38, ease: SKETCH_EASE }}
+            />
+          )}
+        </g>
+      );
+    }
+
+    if (el.type === 'path') {
+      if (!el.d) return null;
+      const { stroke, marker } = getPathStrokeAndMarker(el, diff.status);
+      const pathLabel = diff.status === 'corrected' && diff.label ? diff.label : el.label || '';
+      const hasExplicitLabelCoords =
+        Number.isFinite(Number(el.labelX)) && Number.isFinite(Number(el.labelY));
+      const labelPos = hasExplicitLabelCoords
+        ? { cx: Number(el.labelX), cy: Number(el.labelY) }
+        : pathLabel
+          ? estimatePathMidpoint(el.d)
+          : null;
+
+      return (
+        <g key={key}>
+          <motion.path
+            d={el.d}
+            fill="none"
+            stroke={stroke}
+            strokeWidth={Number(el.strokeWidth) || 2.1}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeDasharray={el.dashed ? '6 5' : undefined}
+            markerEnd={el.arrow ? marker : undefined}
+            initial={{ pathLength: 0, opacity: 0 }}
+            animate={{
+              pathLength: 1,
+              opacity: diff.status === 'removed' ? 0.32 : 0.9,
+            }}
+            transition={{ delay, duration: 0.42, ease: SKETCH_EASE }}
+          />
+          {pathLabel && labelPos && (
+            <motion.text
+              x={labelPos.cx}
+              y={labelPos.cy}
+              textAnchor="middle"
+              dominantBaseline="central"
+              initial={{ opacity: 0, y: 3 }}
+              animate={{ opacity: diff.status === 'removed' ? 0.38 : 0.95, y: 0 }}
+              transition={{ delay: delay + 0.18, duration: 0.24 }}
+              style={{
+                fontFamily: 'var(--font-ui)',
+                fontSize: '11.5px',
+                fontWeight: 600,
+                fill:
+                  diff.status === 'reinforced'
+                    ? diffColors.green
+                    : diff.status === 'corrected' || diff.status === 'removed'
+                      ? diffColors.orange
+                      : 'var(--label-2)',
+                paintOrder: 'stroke',
+                stroke: 'var(--bg-canvas)',
+                strokeWidth: 4,
+                strokeLinejoin: 'round',
+              }}
+            >
+              {pathLabel}
+            </motion.text>
+          )}
+        </g>
+      );
+    }
+
+    if (el.type === 'text') {
+      const x = Number(el.x) || 0;
+      const y = Number(el.y) || 0;
+      const content =
+        diff.status === 'corrected' && diff.label ? diff.label : el.text || el.label || '';
+      if (!content) return null;
+
+      const fill =
+        diff.status === 'reinforced'
+          ? diffColors.green
+          : diff.status === 'corrected' || diff.status === 'removed'
+            ? diffColors.orange
+            : el.accent || el.tone === 'accent'
+              ? 'var(--accent-text)'
+              : el.muted || el.tone === 'muted'
+                ? 'var(--label-3)'
+                : 'var(--label)';
+
+      return (
+        <g key={key}>
+          <motion.text
+            x={x}
+            y={y}
+            textAnchor={el.anchor || el.textAnchor || 'middle'}
+            initial={{ opacity: 0, y: 4 }}
+            animate={{
+              opacity: diff.status === 'removed' ? 0.38 : 1,
+              y: 0,
+              scale: diff.status === 'reinforced' ? [1, 1.05, 1] : 1,
+            }}
+            transition={{ delay, duration: 0.28, ease: SKETCH_EASE }}
+            style={{
+              fontFamily: 'var(--font-ui)',
+              fontSize: `${Number(el.fontSize) || 13}px`,
+              fontWeight: Number(el.fontWeight) || 500,
+              fill,
+              letterSpacing: '-0.01em',
+              transformOrigin: `${x}px ${y}px`,
+            }}
+          >
+            {content}
+          </motion.text>
+          {diff.status === 'removed' && (
+            <motion.path
+              key={`${key}-strike-${diffVersion}`}
+              d={`M ${x - 42} ${y - 4} L ${x + 42} ${y - 4}`}
+              fill="none"
+              stroke={diffColors.orange}
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              initial={{ pathLength: 0, opacity: 0 }}
+              animate={{ pathLength: 1, opacity: 0.95 }}
+              transition={{ delay: 0.12, duration: 0.34, ease: SKETCH_EASE }}
+            />
+          )}
+        </g>
+      );
+    }
+
+    return null;
+  }
 
   return (
     <div
@@ -524,23 +1117,56 @@ export default function WhiteboardStage({
                   </svg>
                 </div>
 
-                {/* 2. Real-time SVG whiteboard diagram: 3 organic sketch nodes + curved arrows + live diffs */}
+                {/* 2. Real-time stroke-animated custom SVG diagram + live boardDiffs */}
                 <div
                   style={{
                     width: '100%',
                     maxWidth: 840,
-                    paddingTop: hasPointer ? 60 : 0,
+                    paddingTop: hasPointer ? 56 : 0,
                     transition: 'padding-top 280ms cubic-bezier(0.22, 1, 0.36, 1)',
                   }}
                 >
                   <svg
-                    viewBox="0 0 840 166"
+                    viewBox={viewBoxStr}
                     width="100%"
                     role="img"
-                    aria-label={`${conceptA} through ${bridgeLabel} to ${conceptB}`}
-                    style={{ display: 'block', overflow: 'visible' }}
+                    aria-label={rawDiagram?.caption || step.title || 'Whiteboard diagram'}
+                    style={{ display: 'block', overflow: 'visible', maxHeight: 320 }}
                   >
-                    {/* Animated Hand-Drawn Pointer Arrow + Callout Note above targeted node */}
+                    <defs>
+                      {[
+                        { id: 'neutral', color: 'var(--label-2)' },
+                        { id: 'accent', color: 'var(--accent)' },
+                        { id: 'green', color: diffColors.green },
+                        { id: 'orange', color: diffColors.orange },
+                      ].map((m) => (
+                        <marker
+                          key={m.id}
+                          id={`${uid}-arrow-${m.id}`}
+                          viewBox="0 0 10 10"
+                          refX="8.2"
+                          refY="5"
+                          markerWidth="6.5"
+                          markerHeight="6.5"
+                          orient="auto-start-reverse"
+                          markerUnits="strokeWidth"
+                        >
+                          <path
+                            d="M 1.5 1.8 L 8.5 5 L 1.5 8.2"
+                            fill="none"
+                            stroke={m.color}
+                            strokeWidth="1.7"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </marker>
+                      ))}
+                    </defs>
+
+                    {/* Agent-generated custom diagram elements */}
+                    {elements.map((el, idx) => renderDiagramElement(el, idx))}
+
+                    {/* Animated Pointer Arrow + Callout Pill targeting an element */}
                     <AnimatePresence>
                       {hasPointer && pointerGeo && (
                         <motion.g
@@ -551,10 +1177,10 @@ export default function WhiteboardStage({
                           transition={{ duration: 0.2 }}
                         >
                           <foreignObject
-                            x={pointerGeo.noteX}
-                            y={-60}
-                            width="230"
-                            height="44"
+                            x={pointerNoteX}
+                            y={pointerNoteY}
+                            width={pointerPillWidth}
+                            height="42"
                             style={{ overflow: 'visible' }}
                           >
                             <motion.div
@@ -583,7 +1209,7 @@ export default function WhiteboardStage({
                                   color: pointerColor,
                                   background: pointerTint,
                                   border: `1.5px solid ${pointerColor}`,
-                                  maxWidth: 224,
+                                  maxWidth: pointerPillWidth - 6,
                                   whiteSpace: 'nowrap',
                                   overflow: 'hidden',
                                   textOverflow: 'ellipsis',
@@ -593,356 +1219,21 @@ export default function WhiteboardStage({
                               </span>
                             </motion.div>
                           </foreignObject>
-                          {/* Hand-drawn curved pointer shaft */}
+                          {/* Curved pointer arrow aimed at target element */}
                           <motion.path
-                            d={`M ${pointerGeo.cx + 12} -12 Q ${pointerGeo.cx - 8} 10, ${pointerGeo.cx} ${pointerGeo.tipY}`}
+                            d={`M ${pointerAnchorX} ${pointerNoteY + 44} Q ${pointerCtrlX} ${pointerCtrlY}, ${pointerTipX} ${pointerTipY}`}
                             fill="none"
                             stroke={pointerColor}
                             strokeWidth="2.2"
                             strokeLinecap="round"
+                            markerEnd={`url(#${uid}-arrow-${pointerTone === 'green' ? 'green' : 'orange'})`}
                             initial={{ pathLength: 0, opacity: 0 }}
                             animate={{ pathLength: 1, opacity: 0.95 }}
-                            transition={{ delay: 0.08, duration: 0.4, ease: SKETCH_EASE }}
-                          />
-                          {/* Hand-drawn arrowhead */}
-                          <motion.path
-                            d={`M ${pointerGeo.cx - 6.5} ${pointerGeo.tipY - 7} L ${pointerGeo.cx} ${pointerGeo.tipY + 1} L ${pointerGeo.cx + 6.5} ${pointerGeo.tipY - 6.5}`}
-                            fill="none"
-                            stroke={pointerColor}
-                            strokeWidth="2.2"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            initial={{ pathLength: 0, opacity: 0 }}
-                            animate={{ pathLength: 1, opacity: 0.95 }}
-                            transition={{ delay: 0.36, duration: 0.18, ease: 'easeOut' }}
+                            transition={{ delay: 0.08, duration: 0.42, ease: SKETCH_EASE }}
                           />
                         </motion.g>
                       )}
                     </AnimatePresence>
-
-                    {/* Node 1: Concept A / Start (left) */}
-                    <g>
-                      <motion.g
-                        animate={startVisuals.groupAnimate}
-                        transition={startVisuals.groupTransition}
-                        style={{ transformOrigin: '126px 96px' }}
-                      >
-                        <motion.path
-                          d="M 28 48 C 72 44, 178 45, 220 49 C 231 50, 234 57, 233 74 C 232 96, 234 116, 231 132 C 229 142, 222 145, 206 146 C 154 148, 86 147, 36 145 C 23 144, 19 138, 20 122 C 21 98, 18 74, 21 58 C 22 51, 24 48, 28 48 Z"
-                          fill={startVisuals.fill}
-                          initial={{ opacity: 0 }}
-                          animate={{ opacity: startVisuals.fillOpacity }}
-                          transition={{ delay: 0.34, duration: 0.28 }}
-                        />
-                        <motion.path
-                          d="M 28 48 C 72 44, 178 45, 220 49 C 231 50, 234 57, 233 74 C 232 96, 234 116, 231 132 C 229 142, 222 145, 206 146 C 154 148, 86 147, 36 145 C 23 144, 19 138, 20 122 C 21 98, 18 74, 21 58 C 22 51, 24 48, 28 48 Z"
-                          fill="none"
-                          stroke={startVisuals.stroke}
-                          strokeWidth="2.1"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          initial={{ pathLength: 0, opacity: 0 }}
-                          animate={{ pathLength: 1, opacity: 0.92 }}
-                          transition={{ delay: 0.15, duration: 0.52, ease: SKETCH_EASE }}
-                        />
-                        <foreignObject x="30" y="54" width="192" height="84">
-                          <motion.div
-                            initial={{ opacity: 0, y: 4 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            transition={{ delay: 0.3, duration: 0.26 }}
-                            style={{
-                              width: '100%',
-                              height: '100%',
-                              display: 'flex',
-                              flexDirection: 'column',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              textAlign: 'center',
-                              padding: '0 8px',
-                              fontFamily: 'var(--font-ui)',
-                            }}
-                          >
-                            <span
-                              style={{
-                                fontSize: '10px',
-                                fontWeight: 600,
-                                letterSpacing: '0.06em',
-                                textTransform: 'uppercase',
-                                color: startVisuals.eyebrowColor,
-                                marginBottom: 4,
-                              }}
-                            >
-                              Start
-                            </span>
-                            <AnimatePresence mode="wait">
-                              <motion.span
-                                key={`start-${conceptA}-${startDiff.status === 'corrected' ? diffVersion : 'base'}`}
-                                initial={{ opacity: 0, y: 8, scale: 0.92 }}
-                                animate={{ opacity: 1, y: 0, scale: 1 }}
-                                exit={{ opacity: 0, y: -8, scale: 0.92 }}
-                                transition={{ duration: 0.28, ease: SKETCH_EASE }}
-                                style={{
-                                  fontSize: '14.5px',
-                                  fontWeight: 600,
-                                  lineHeight: 1.25,
-                                  letterSpacing: '-0.014em',
-                                  color: 'var(--label)',
-                                  display: 'inline-block',
-                                }}
-                              >
-                                {conceptA}
-                              </motion.span>
-                            </AnimatePresence>
-                          </motion.div>
-                        </foreignObject>
-                      </motion.g>
-                      {startDiff.status === 'removed' && (
-                        <motion.path
-                          key={`start-strike-${diffVersion}`}
-                          d="M 26 112 Q 124 88, 228 84"
-                          fill="none"
-                          stroke={diffColors.orange}
-                          strokeWidth="2.8"
-                          strokeLinecap="round"
-                          initial={{ pathLength: 0, opacity: 0 }}
-                          animate={{ pathLength: 1, opacity: 0.95 }}
-                          transition={{ delay: 0.12, duration: 0.38, ease: SKETCH_EASE }}
-                        />
-                      )}
-                    </g>
-
-                    {/* Curved Marker Arrow 1: Node A -> Bridge */}
-                    <g>
-                      <motion.path
-                        d="M 240 94 Q 274 74, 308 88"
-                        fill="none"
-                        stroke="var(--label-2)"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        initial={{ pathLength: 0, opacity: 0 }}
-                        animate={{ pathLength: 1, opacity: 0.85 }}
-                        transition={{ delay: 0.45, duration: 0.32, ease: 'easeOut' }}
-                      />
-                      <motion.path
-                        d="M 299 80 L 310 88.5 L 298 94.5"
-                        fill="none"
-                        stroke="var(--label-2)"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        initial={{ pathLength: 0, opacity: 0 }}
-                        animate={{ pathLength: 1, opacity: 0.85 }}
-                        transition={{ delay: 0.68, duration: 0.16, ease: 'easeOut' }}
-                      />
-                    </g>
-
-                    {/* Node 2: Bridge / Mechanism (center, accented) */}
-                    <g>
-                      <motion.g
-                        animate={mechanismVisuals.groupAnimate}
-                        transition={mechanismVisuals.groupTransition}
-                        style={{ transformOrigin: '422px 93px' }}
-                      >
-                        <motion.path
-                          d="M 326 42 C 378 36, 466 37, 514 43 C 526 45, 530 56, 529 76 C 528 96, 529 116, 525 130 C 521 141, 512 145, 492 146 C 440 149, 386 148, 342 145 C 324 144, 317 137, 316 120 C 315 98, 314 72, 317 56 C 319 46, 321 43, 326 42 Z"
-                          fill={mechanismVisuals.fill}
-                          initial={{ opacity: 0 }}
-                          animate={{ opacity: mechanismVisuals.fillOpacity }}
-                          transition={{ delay: 0.72, duration: 0.28 }}
-                        />
-                        <motion.path
-                          d="M 326 42 C 378 36, 466 37, 514 43 C 526 45, 530 56, 529 76 C 528 96, 529 116, 525 130 C 521 141, 512 145, 492 146 C 440 149, 386 148, 342 145 C 324 144, 317 137, 316 120 C 315 98, 314 72, 317 56 C 319 46, 321 43, 326 42 Z"
-                          fill="none"
-                          stroke={mechanismVisuals.stroke}
-                          strokeWidth="2.3"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          initial={{ pathLength: 0, opacity: 0 }}
-                          animate={{ pathLength: 1, opacity: 0.95 }}
-                          transition={{ delay: 0.55, duration: 0.52, ease: SKETCH_EASE }}
-                        />
-                        <foreignObject x="326" y="49" width="192" height="88">
-                          <motion.div
-                            initial={{ opacity: 0, y: 4 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            transition={{ delay: 0.7, duration: 0.26 }}
-                            style={{
-                              width: '100%',
-                              height: '100%',
-                              display: 'flex',
-                              flexDirection: 'column',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              textAlign: 'center',
-                              padding: '0 8px',
-                              fontFamily: 'var(--font-ui)',
-                            }}
-                          >
-                            <span
-                              style={{
-                                fontSize: '10px',
-                                fontWeight: 600,
-                                letterSpacing: '0.06em',
-                                textTransform: 'uppercase',
-                                color: mechanismVisuals.eyebrowColor,
-                                marginBottom: 4,
-                              }}
-                            >
-                              Mechanism
-                            </span>
-                            <AnimatePresence mode="wait">
-                              <motion.span
-                                key={`mechanism-${bridgeLabel}-${mechanismDiff.status === 'corrected' ? diffVersion : 'base'}`}
-                                initial={{ opacity: 0, y: 8, scale: 0.92 }}
-                                animate={{ opacity: 1, y: 0, scale: 1 }}
-                                exit={{ opacity: 0, y: -8, scale: 0.92 }}
-                                transition={{ duration: 0.28, ease: SKETCH_EASE }}
-                                style={{
-                                  fontSize: '15px',
-                                  fontWeight: 600,
-                                  lineHeight: 1.25,
-                                  letterSpacing: '-0.015em',
-                                  color: 'var(--label)',
-                                  display: 'inline-block',
-                                }}
-                              >
-                                {bridgeLabel}
-                              </motion.span>
-                            </AnimatePresence>
-                          </motion.div>
-                        </foreignObject>
-                      </motion.g>
-                      {mechanismDiff.status === 'removed' && (
-                        <motion.path
-                          key={`mechanism-strike-${diffVersion}`}
-                          d="M 322 110 Q 422 86, 524 82"
-                          fill="none"
-                          stroke={diffColors.orange}
-                          strokeWidth="2.8"
-                          strokeLinecap="round"
-                          initial={{ pathLength: 0, opacity: 0 }}
-                          animate={{ pathLength: 1, opacity: 0.95 }}
-                          transition={{ delay: 0.12, duration: 0.38, ease: SKETCH_EASE }}
-                        />
-                      )}
-                    </g>
-
-                    {/* Curved Marker Arrow 2: Bridge -> Node B */}
-                    <g>
-                      <motion.path
-                        d="M 536 90 Q 568 72, 600 92"
-                        fill="none"
-                        stroke="var(--label-2)"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        initial={{ pathLength: 0, opacity: 0 }}
-                        animate={{ pathLength: 1, opacity: 0.85 }}
-                        transition={{ delay: 0.85, duration: 0.32, ease: 'easeOut' }}
-                      />
-                      <motion.path
-                        d="M 591 83 L 602 92.5 L 589 97.5"
-                        fill="none"
-                        stroke="var(--label-2)"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        initial={{ pathLength: 0, opacity: 0 }}
-                        animate={{ pathLength: 1, opacity: 0.85 }}
-                        transition={{ delay: 1.08, duration: 0.16, ease: 'easeOut' }}
-                      />
-                    </g>
-
-                    {/* Node 3: Concept B / Outcome (right) */}
-                    <g>
-                      <motion.g
-                        animate={outcomeVisuals.groupAnimate}
-                        transition={outcomeVisuals.groupTransition}
-                        style={{ transformOrigin: '714px 96px' }}
-                      >
-                        <motion.path
-                          d="M 616 49 C 668 45, 762 46, 808 50 C 819 51, 822 58, 821 76 C 820 98, 822 118, 819 133 C 817 143, 810 146, 792 147 C 742 149, 672 148, 624 145 C 611 144, 607 137, 608 121 C 609 98, 606 74, 609 58 C 610 52, 612 49, 616 49 Z"
-                          fill={outcomeVisuals.fill}
-                          initial={{ opacity: 0 }}
-                          animate={{ opacity: outcomeVisuals.fillOpacity }}
-                          transition={{ delay: 1.12, duration: 0.28 }}
-                        />
-                        <motion.path
-                          d="M 616 49 C 668 45, 762 46, 808 50 C 819 51, 822 58, 821 76 C 820 98, 822 118, 819 133 C 817 143, 810 146, 792 147 C 742 149, 672 148, 624 145 C 611 144, 607 137, 608 121 C 609 98, 606 74, 609 58 C 610 52, 612 49, 616 49 Z"
-                          fill="none"
-                          stroke={outcomeVisuals.stroke}
-                          strokeWidth="2.1"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          initial={{ pathLength: 0, opacity: 0 }}
-                          animate={{ pathLength: 1, opacity: 0.92 }}
-                          transition={{ delay: 0.95, duration: 0.52, ease: SKETCH_EASE }}
-                        />
-                        <foreignObject x="618" y="54" width="192" height="84">
-                          <motion.div
-                            initial={{ opacity: 0, y: 4 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            transition={{ delay: 1.1, duration: 0.26 }}
-                            style={{
-                              width: '100%',
-                              height: '100%',
-                              display: 'flex',
-                              flexDirection: 'column',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              textAlign: 'center',
-                              padding: '0 8px',
-                              fontFamily: 'var(--font-ui)',
-                            }}
-                          >
-                            <span
-                              style={{
-                                fontSize: '10px',
-                                fontWeight: 600,
-                                letterSpacing: '0.06em',
-                                textTransform: 'uppercase',
-                                color: outcomeVisuals.eyebrowColor,
-                                marginBottom: 4,
-                              }}
-                            >
-                              Outcome
-                            </span>
-                            <AnimatePresence mode="wait">
-                              <motion.span
-                                key={`outcome-${conceptB}-${outcomeDiff.status === 'corrected' ? diffVersion : 'base'}`}
-                                initial={{ opacity: 0, y: 8, scale: 0.92 }}
-                                animate={{ opacity: 1, y: 0, scale: 1 }}
-                                exit={{ opacity: 0, y: -8, scale: 0.92 }}
-                                transition={{ duration: 0.28, ease: SKETCH_EASE }}
-                                style={{
-                                  fontSize: '14.5px',
-                                  fontWeight: 600,
-                                  lineHeight: 1.25,
-                                  letterSpacing: '-0.014em',
-                                  color: 'var(--label)',
-                                  display: 'inline-block',
-                                }}
-                              >
-                                {conceptB}
-                              </motion.span>
-                            </AnimatePresence>
-                          </motion.div>
-                        </foreignObject>
-                      </motion.g>
-                      {outcomeDiff.status === 'removed' && (
-                        <motion.path
-                          key={`outcome-strike-${diffVersion}`}
-                          d="M 614 112 Q 714 88, 816 84"
-                          fill="none"
-                          stroke={diffColors.orange}
-                          strokeWidth="2.8"
-                          strokeLinecap="round"
-                          initial={{ pathLength: 0, opacity: 0 }}
-                          animate={{ pathLength: 1, opacity: 0.95 }}
-                          transition={{ delay: 0.12, duration: 0.38, ease: SKETCH_EASE }}
-                        />
-                      )}
-                    </g>
-
                   </svg>
                 </div>
 
