@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { PaperPlaneRight, Path, CheckCircle } from '@phosphor-icons/react';
 import { SPRING_POPOVER } from '../lib/springs';
+import RichText from './RichText';
 
 function buildHighlightedSegments(text, annotations = []) {
   if (!text) return [];
@@ -204,7 +205,7 @@ export default function JudgementView({ topicTitle, examFormat, judgement, onCla
                 <span className="t-caption">Margin Note</span>
               </div>
 
-              <p className="t-body">{activeAnn.suggestion}</p>
+              <p className="t-body"><RichText text={activeAnn.suggestion} /></p>
 
               <div
                 style={{
@@ -221,7 +222,7 @@ export default function JudgementView({ topicTitle, examFormat, judgement, onCla
                   <span>Reasoning Trace</span>
                 </span>
                 <p className="t-body" style={{ fontSize: '0.84rem' }}>
-                  {activeAnn.feasibleReasoningTrace}
+                  <RichText text={activeAnn.feasibleReasoningTrace} />
                 </p>
               </div>
 
@@ -244,7 +245,7 @@ export default function JudgementView({ topicTitle, examFormat, judgement, onCla
                     <span>Why Socrates flagged this</span>
                   </span>
                   <p className="t-body" style={{ fontSize: '0.83rem' }}>
-                    {answers[activeAnn.id].answer}
+                    <RichText text={answers[activeAnn.id].answer} />
                   </p>
                 </div>
               )}

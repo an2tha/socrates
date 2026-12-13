@@ -21,6 +21,7 @@ import WhiteboardStage from './WhiteboardStage';
 import VoiceMicButton from './VoiceMicButton';
 import JudgementView from './JudgementView';
 import AttachmentStrip from './AttachmentStrip';
+import RichText from './RichText';
 
 const MORPH_SPRING = {
   type: 'spring',
@@ -689,7 +690,7 @@ export default function TopicClassroom({
                               lineHeight: 1.4,
                             }}
                           >
-                            {currentStep.checkpointPrompt}
+                            <RichText text={currentStep.checkpointPrompt} />
                           </p>
 
                           <div style={{ position: 'relative', display: 'flex' }}>
@@ -1028,16 +1029,7 @@ export default function TopicClassroom({
                         gap: 28,
                       }}
                     >
-                      <pre
-                        className="t-prose"
-                        style={{
-                          whiteSpace: 'pre-wrap',
-                          fontFamily: 'var(--font-ui)',
-                          margin: 0,
-                        }}
-                      >
-                        {topic.briefMarkdown}
-                      </pre>
+                      <RichText text={topic.briefMarkdown} block />
 
                       <div
                         style={{

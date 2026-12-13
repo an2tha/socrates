@@ -2,6 +2,7 @@ import { useState, useEffect, useId } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ArrowCounterClockwise, CheckCircle } from '@phosphor-icons/react';
 import { SPRING_UI } from '../lib/springs';
+import RichText from './RichText';
 
 const CAMERA_TRANSITION = {
   type: 'spring',
@@ -1299,21 +1300,7 @@ export default function WhiteboardStage({
                       fontWeight: 400,
                     }}
                   >
-                    {words.map((word, i) => (
-                      <motion.span
-                        key={`${i}-${word}`}
-                        initial={{ opacity: 0, y: 4 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{
-                          delay: 0.2 + i * 0.045,
-                          duration: 0.22,
-                          ease: 'easeOut',
-                        }}
-                        style={{ display: 'inline-block', marginRight: '0.28em' }}
-                      >
-                        {word}
-                      </motion.span>
-                    ))}
+                    <RichText text={narration} animateWords baseDelay={0.2} wordStep={0.04} />
                   </p>
                 )}
 
@@ -1343,7 +1330,7 @@ export default function WhiteboardStage({
                         background: 'var(--bg-surface)',
                       }}
                     >
-                      {liveCallout}
+                      <RichText text={liveCallout} />
                     </span>
                   </motion.div>
                 )}
