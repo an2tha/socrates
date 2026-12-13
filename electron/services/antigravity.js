@@ -837,6 +837,53 @@ Return JSON:
       };
     }
   }
+
+  async askCanvas({ topicTitle, stepTitle, explanation, question, attachments = [], model, effort, agentInstructions }) {
+    const prompt = `You are Socrates teaching live at a whiteboard. The learner just asked a clarifying question from the whiteboard's Ask menu.
+Topic: ${topicTitle || 'Current Topic'}
+Current Step: ${stepTitle || 'Concept Walkthrough'}
+Current Whiteboard Explanation: ${explanation || ''}
+Learner's Question: "${question || ''}"${formatAttachments(attachments)}
+
+Answer directly and concisely like a great human teacher sketching on a whiteboard—keep it bite-sized, crisp, and concrete while preserving productive thinking.
+
+Return JSON:
+{
+  "spokenNote": "1-2 crisp, human sentences answering their question directly on the whiteboard",
+  "conceptA": "Short 2-3 word left node label",
+  "conceptB": "Short 2-3 word right node label",
+  "bridgeLabel": "Short 2-3 word middle mechanism label",
+  "callout": "Short 4-7 word whiteboard annotation"
+}`;
+
+    try {
+      const data = await this.promptJson({ prompt, model, effort, systemContext: agentInstructions });
+      return {
+        source: 'antigravity',
+        spokenNote: data.spokenNote || '',
+        conceptA: data.conceptA || '',
+        conceptB: data.conceptB || '',
+        bridgeLabel: data.bridgeLabel || '',
+        callout: data.callout || '',
+      };
+    } catch (err) {
+      const topic = (topicTitle || 'this concept').trim();
+      const q = (question || '').trim();
+      const shortTopic = topic.split(/\s+/).slice(0, 3).join(' ');
+      const shortQuestion = q ? q.replace(/[?!.]+$/, '').slice(0, 60) : 'this mechanism';
+      return {
+        source: 'offline-fallback',
+        fallbackReason: err.message,
+        spokenNote: q
+          ? `Great question on "${shortQuestion}"—in ${topic}, trace how the core driver flows through the middle mechanism before jumping to the outcome. Notice what changes first when you test that boundary.`
+          : `In ${topic}, keep your eye on the middle link connecting the core driver to the observed outcome. That bridge is where the real shift happens.`,
+        conceptA: shortTopic || 'Core Driver',
+        conceptB: 'Key Outcome',
+        bridgeLabel: 'Causal Bridge',
+        callout: q ? `Check: ${shortQuestion.split(/\s+/).slice(0, 5).join(' ')}` : `Trace the link in ${shortTopic}`,
+      };
+    }
+  }
 }
 
 module.exports = { AntigravityService };

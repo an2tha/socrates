@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('socratez', {
   shapeOutput: (payload) => ipcRenderer.invoke('socratez:shape-output', payload),
   judgeEssay: (payload) => ipcRenderer.invoke('socratez:judge-essay', payload),
   clarifyAnnotation: (payload) => ipcRenderer.invoke('socratez:clarify-annotation', payload),
+  askCanvas: (payload) => ipcRenderer.invoke('socratez:ask-canvas', payload),
   searchVectors: (query) => ipcRenderer.invoke('socratez:search-vectors', query),
   saveRuminationMarkdown: (payload) => ipcRenderer.invoke('socratez:save-rumination-md', payload),
   runRumination: () => ipcRenderer.invoke('socratez:run-rumination'),

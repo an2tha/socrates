@@ -1,25 +1,34 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   ArrowLeft,
   ArrowRight,
   BookOpen,
   CaretLeft,
+  ChatCircleText,
   CheckCircle,
   Feather,
   LockSimple,
+  PaperPlaneRight,
   PenNib,
   Scales,
   Sparkle,
   Warning,
+  X,
 } from '@phosphor-icons/react';
 import { SPRING_UI } from '../lib/springs';
-import SandboxedCanvas from './SandboxedCanvas';
+import WhiteboardStage from './WhiteboardStage';
 import VoiceMicButton from './VoiceMicButton';
 import JudgementView from './JudgementView';
 import AttachmentStrip from './AttachmentStrip';
 
-const SLIDE_VARIANTS = {
+const MORPH_SPRING = {
+  type: 'spring',
+  bounce: 0,
+  duration: 0.34,
+};
+
+const PHASE_VARIANTS = {
   enter: (direction) => ({
     opacity: 0,
     x: direction >= 0 ? 28 : -28,
@@ -64,9 +73,24 @@ export default function TopicClassroom({
   const [phase, setPhase] = useState(() => (initialMastery.allMastered ? 'post' : 'learn'));
   const [postTab, setPostTab] = useState(() => (topic?.judgement ? 'judge' : 'brief'));
 
+  // Floating morphing "Got it?" pill state
+  const [pillHovered, setPillHovered] = useState(false);
+  const [pillPinned, setPillPinned] = useState(false);
+  const [pillFocused, setPillFocused] = useState(false);
+  const [panelMode, setPanelMode] = useState('prove'); // 'prove' | 'ask'
+  const hoverTimerRef = useRef(null);
+
+  // Prove it state
   const [traceInput, setTraceInput] = useState('');
   const [checking, setChecking] = useState(false);
 
+  // Ask whiteboard state
+  const [askInput, setAskInput] = useState('');
+  const [asking, setAsking] = useState(false);
+  const [askError, setAskError] = useState('');
+  const [liveUpdates, setLiveUpdates] = useState({});
+
+  // Post-mastery state
   const [rawPractice, setRawPractice] = useState(topic?.rawPracticeTrace || '');
   const [shapedDraft, setShapedDraft] = useState(topic?.shapedDraft || '');
   const [shaping, setShaping] = useState(false);
@@ -81,7 +105,20 @@ export default function TopicClassroom({
     setPostTab(topic?.judgement ? 'judge' : 'brief');
     setRawPractice(topic?.rawPracticeTrace || '');
     setShapedDraft(topic?.shapedDraft || '');
+    setLiveUpdates({});
+    setAskInput('');
+    setAskError('');
+    setPanelMode('prove');
+    setPillPinned(false);
+    setPillHovered(false);
+    setPillFocused(false);
   }, [topic?.id]);
+
+  useEffect(() => {
+    return () => {
+      if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
+    };
+  }, []);
 
   const { steps, isStepMastered, allMastered, highestUnlockedIndex } = computeMastery(topic);
 
@@ -90,9 +127,12 @@ export default function TopicClassroom({
   const savedCheckpoint = currentStep ? topic?.checkpoints?.[currentStep.id] : null;
   const currentMastered = currentStep ? isStepMastered(currentStep.id) : false;
   const isLastStep = steps.length > 0 && safeStepIdx === steps.length - 1;
+  const currentLiveUpdate = currentStep ? liveUpdates[currentStep.id] || null : null;
 
   useEffect(() => {
     setTraceInput(savedCheckpoint?.userTrace || '');
+    setAskInput('');
+    setAskError('');
   }, [currentStep?.id, topic?.id]);
 
   if (!topic) return null;
@@ -100,8 +140,60 @@ export default function TopicClassroom({
   // Enforce mastery gate: Post-Mastery is only reachable when all chunks are mastered
   const effectivePhase = allMastered ? phase : 'learn';
 
+  const hasUnsavedInput = Boolean(
+    (panelMode === 'ask' && askInput.trim()) ||
+      (panelMode === 'prove' &&
+        traceInput.trim() &&
+        traceInput.trim() !== (savedCheckpoint?.userTrace || '').trim())
+  );
+
+  const isExpanded = pillPinned || pillHovered || pillFocused || checking || asking;
+
+  function collapsePill() {
+    if (hoverTimerRef.current) {
+      clearTimeout(hoverTimerRef.current);
+      hoverTimerRef.current = null;
+    }
+    setPillPinned(false);
+    setPillHovered(false);
+    setPillFocused(false);
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+  }
+
+  function handlePillMouseEnter() {
+    if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
+    if (currentMastered && !isExpanded) {
+      // Short intent delay when mastered so a quick click on "Mastered · Next →" pans cleanly
+      hoverTimerRef.current = setTimeout(() => {
+        setPillHovered(true);
+      }, 360);
+      return;
+    }
+    setPillHovered(true);
+  }
+
+  function handlePillMouseLeave() {
+    if (hoverTimerRef.current) {
+      clearTimeout(hoverTimerRef.current);
+      hoverTimerRef.current = null;
+    }
+    setPillHovered(false);
+  }
+
+  function handlePanelBlur(e) {
+    if (e.currentTarget.contains(e.relatedTarget)) return;
+    setPillFocused(false);
+    if (!hasUnsavedInput && !checking && !asking) {
+      setPillPinned(false);
+    }
+  }
+
   function goToStep(nextIdx) {
     if (nextIdx < 0 || nextIdx > highestUnlockedIndex || nextIdx === safeStepIdx) return;
+    collapsePill();
+    setPanelMode('prove');
     setDirection(nextIdx > safeStepIdx ? 1 : -1);
     setStepIdx(nextIdx);
     onSaveTopic({ ...topic, currentStepIndex: nextIdx });
@@ -109,6 +201,7 @@ export default function TopicClassroom({
 
   function handleAdvance() {
     if (!currentMastered) return;
+    collapsePill();
     if (isLastStep) {
       if (allMastered) {
         setDirection(1);
@@ -125,9 +218,10 @@ export default function TopicClassroom({
   }
 
   async function handleCheckReasoning(e) {
-    e.preventDefault();
+    e?.preventDefault();
     if (!traceInput.trim() || !currentStep || checking) return;
     setChecking(true);
+    setPillPinned(true);
     try {
       await onEvaluateCheckpoint({
         topicId: topic.id,
@@ -141,6 +235,42 @@ export default function TopicClassroom({
       });
     } finally {
       setChecking(false);
+    }
+  }
+
+  async function handleAskCanvas(e) {
+    e?.preventDefault();
+    const question = askInput.trim();
+    if (!question || !currentStep || asking) return;
+    setAsking(true);
+    setAskError('');
+    try {
+      const api = window.socratez?.askCanvas;
+      if (typeof api !== 'function') {
+        throw new Error('Live whiteboard Q&A is not connected yet.');
+      }
+      const res = await api({
+        topicTitle: topic.title,
+        stepTitle: currentStep.title,
+        explanation: currentLiveUpdate?.spokenNote || currentStep.explanation,
+        question,
+        attachments,
+      });
+      setLiveUpdates((prev) => ({
+        ...prev,
+        [currentStep.id]: {
+          ...res,
+          question,
+          version: (prev[currentStep.id]?.version || 0) + 1,
+        },
+      }));
+      setAskInput('');
+      // Collapse panel so the learner watches the board redraw & narrate word-for-word
+      collapsePill();
+    } catch (err) {
+      setAskError(err?.message || 'Could not update the whiteboard right now.');
+    } finally {
+      setAsking(false);
     }
   }
 
@@ -197,414 +327,593 @@ export default function TopicClassroom({
           <motion.div
             key="phase-learn"
             custom={direction}
-            variants={SLIDE_VARIANTS}
+            variants={PHASE_VARIANTS}
             initial="enter"
             animate="center"
             exit="exit"
             transition={SPRING_UI}
-            className="whiteboard-grid"
             style={{
+              position: 'relative',
               height: '100%',
               width: '100%',
               minHeight: 0,
-              display: 'flex',
-              flexDirection: 'column',
               overflow: 'hidden',
             }}
           >
-            {currentStep ? (
-              <AnimatePresence mode="wait" custom={direction}>
+            {/* 100% Full-Bleed Animated 3D Whiteboard */}
+            <WhiteboardStage
+              step={currentStep}
+              stepIndex={safeStepIdx}
+              totalSteps={steps.length}
+              liveUpdate={currentLiveUpdate}
+              isMastered={currentMastered}
+            />
+
+            {/* Minimal Floating Progress Dots (top-left) */}
+            {steps.length > 0 && (
+              <div
+                style={{
+                  position: 'absolute',
+                  top: 16,
+                  left: 20,
+                  zIndex: 20,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  padding: '5px 10px',
+                  borderRadius: 999,
+                  background: 'var(--glass-popover)',
+                  backdropFilter: 'blur(18px)',
+                  WebkitBackdropFilter: 'blur(18px)',
+                  border: '1px solid var(--hairline)',
+                }}
+                role="navigation"
+                aria-label="Chunk progress"
+              >
+                {safeStepIdx > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-icon"
+                    onClick={() => goToStep(safeStepIdx - 1)}
+                    title="Previous chunk"
+                    aria-label="Previous chunk"
+                    style={{ width: 20, height: 20, minWidth: 20, minHeight: 20, padding: 0 }}
+                  >
+                    <CaretLeft size={12} weight="light" />
+                  </button>
+                )}
+
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                  {steps.map((s, idx) => {
+                    const mastered = isStepMastered(s.id);
+                    const active = idx === safeStepIdx;
+                    const locked = idx > highestUnlockedIndex;
+
+                    if (locked) {
+                      return (
+                        <button
+                          key={s.id}
+                          type="button"
+                          disabled
+                          title="Master the current chunk to unlock"
+                          aria-label={`${s.title} (locked)`}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            width: 16,
+                            height: 16,
+                            border: 'none',
+                            borderRadius: 999,
+                            background: 'transparent',
+                            color: 'var(--label-3)',
+                            opacity: 0.45,
+                            cursor: 'not-allowed',
+                            padding: 0,
+                          }}
+                        >
+                          <LockSimple size={11} weight="light" />
+                        </button>
+                      );
+                    }
+
+                    if (mastered && !active) {
+                      return (
+                        <button
+                          key={s.id}
+                          type="button"
+                          onClick={() => goToStep(idx)}
+                          title={`Review: ${s.title}`}
+                          aria-label={`Review ${s.title}`}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            width: 16,
+                            height: 16,
+                            border: 'none',
+                            borderRadius: 999,
+                            background: 'transparent',
+                            color: 'var(--status-green)',
+                            cursor: 'pointer',
+                            padding: 0,
+                          }}
+                        >
+                          <CheckCircle size={14} weight="light" />
+                        </button>
+                      );
+                    }
+
+                    return (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => goToStep(idx)}
+                        title={s.title}
+                        aria-label={s.title}
+                        aria-current={active ? 'step' : undefined}
+                        className={`step-dot ${active ? 'active' : ''}`}
+                        style={
+                          active && mastered
+                            ? { background: 'var(--status-green)' }
+                            : undefined
+                        }
+                      />
+                    );
+                  })}
+                </div>
+
+                {allMastered && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    onClick={() => {
+                      collapsePill();
+                      setDirection(1);
+                      setPhase('post');
+                    }}
+                    style={{
+                      fontSize: '0.73rem',
+                      padding: '2px 7px',
+                      minHeight: 20,
+                      marginLeft: 2,
+                      borderRadius: 999,
+                    }}
+                  >
+                    <span>Post-Mastery</span>
+                    <ArrowRight size={11} weight="light" />
+                  </button>
+                )}
+              </div>
+            )}
+
+            {/* Floating Morphing "Got it?" Pill / Panel (bottom-center) */}
+            {currentStep && (
+              <div
+                style={{
+                  position: 'absolute',
+                  bottom: 24,
+                  left: '50%',
+                  transform: 'translateX(-50%)',
+                  zIndex: 25,
+                  maxWidth: 'calc(100% - 32px)',
+                  display: 'flex',
+                  justifyContent: 'center',
+                }}
+              >
                 <motion.div
-                  key={`chunk-${currentStep.id}`}
-                  custom={direction}
-                  variants={SLIDE_VARIANTS}
-                  initial="enter"
-                  animate="center"
-                  exit="exit"
-                  transition={SPRING_UI}
+                  layout
+                  transition={MORPH_SPRING}
+                  onMouseEnter={handlePillMouseEnter}
+                  onMouseLeave={handlePillMouseLeave}
+                  onFocus={() => setPillFocused(true)}
+                  onBlur={handlePanelBlur}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      e.stopPropagation();
+                      collapsePill();
+                    }
+                  }}
+                  className="floating-inspector"
                   style={{
-                    height: '100%',
-                    width: '100%',
-                    minHeight: 0,
-                    display: 'flex',
-                    flexDirection: 'column',
+                    width: isExpanded ? 520 : 'auto',
+                    maxWidth: '100%',
+                    borderRadius: isExpanded ? 16 : 999,
+                    padding: isExpanded ? '12px 14px 14px' : '4px',
                     overflow: 'hidden',
                   }}
                 >
-                  {/* Top (~54%): Full-bleed interactive canvas directly on .whiteboard-grid */}
-                  <div
-                    style={{
-                      flex: '0 0 54%',
-                      minHeight: 0,
-                      overflow: 'hidden',
-                      background: 'transparent',
-                    }}
-                  >
-                    <SandboxedCanvas title={currentStep.title} html={currentStep.canvasHtml} />
-                  </div>
-
-                  {/* Bottom (~46%): Clean whiteboard dock with centered presentation layout */}
-                  <div
-                    style={{
-                      flex: '1 1 46%',
-                      minHeight: 0,
-                      background: 'var(--bg-canvas)',
-                      borderTop: '1px solid var(--hairline)',
-                      display: 'flex',
-                      overflow: 'hidden',
-                    }}
-                  >
-                    <div
+                  {!isExpanded ? (
+                    <motion.div
+                      key="pill-collapsed"
+                      layout="position"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      transition={{ duration: 0.16 }}
+                    >
+                      {currentMastered ? (
+                        <button
+                          type="button"
+                          onClick={handleAdvance}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 8,
+                            border: 'none',
+                            background: 'transparent',
+                            color: 'var(--label)',
+                            font: 'inherit',
+                            fontSize: '0.84rem',
+                            fontWeight: 600,
+                            padding: '6px 14px',
+                            borderRadius: 999,
+                            cursor: 'pointer',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          <CheckCircle
+                            size={15}
+                            weight="light"
+                            style={{ color: 'var(--status-green)' }}
+                          />
+                          <span>
+                            {isLastStep ? 'Mastered · Complete Topic' : 'Mastered · Next'}
+                          </span>
+                          <ArrowRight size={14} weight="light" />
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setPillPinned(true)}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 7,
+                            border: 'none',
+                            background: 'transparent',
+                            color: 'var(--label)',
+                            font: 'inherit',
+                            fontSize: '0.84rem',
+                            fontWeight: 600,
+                            padding: '6px 16px',
+                            borderRadius: 999,
+                            cursor: 'pointer',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          <Sparkle
+                            size={14}
+                            weight="light"
+                            style={{ color: 'var(--accent)' }}
+                          />
+                          <span>Got it?</span>
+                        </button>
+                      )}
+                    </motion.div>
+                  ) : (
+                    <motion.div
+                      key="pill-expanded"
+                      layout="position"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      transition={{ duration: 0.18 }}
                       style={{
-                        width: '100%',
-                        maxWidth: 880,
-                        margin: '0 auto',
-                        height: '100%',
-                        minHeight: 0,
-                        padding: '20px 28px',
                         display: 'flex',
-                        gap: 32,
-                        overflow: 'hidden',
+                        flexDirection: 'column',
+                        gap: 10,
                       }}
                     >
-                      {/* Left (~46%): Progress indicator + chunk title + explanation */}
+                      {/* Compact header row: Prove it | Ask + Close */}
                       <div
                         style={{
-                          flex: '0 0 46%',
-                          minWidth: 0,
-                          minHeight: 0,
                           display: 'flex',
-                          flexDirection: 'column',
-                          gap: 12,
-                          overflowY: 'auto',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 8,
                         }}
                       >
-                        <div
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            gap: 10,
-                            flexShrink: 0,
-                          }}
-                        >
-                          <div
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 8,
+                        <div className="segmented" role="tablist" aria-label="Whiteboard actions">
+                          <button
+                            type="button"
+                            role="tab"
+                            aria-selected={panelMode === 'prove'}
+                            className={panelMode === 'prove' ? 'active' : ''}
+                            onClick={() => {
+                              setPanelMode('prove');
+                              setPillPinned(true);
                             }}
-                            role="navigation"
-                            aria-label="Chunk progress"
                           >
-                            {steps.map((s, idx) => {
-                              const mastered = isStepMastered(s.id);
-                              const active = idx === safeStepIdx;
-                              const locked = idx > highestUnlockedIndex;
-
-                              if (locked) {
-                                return (
-                                  <button
-                                    key={s.id}
-                                    type="button"
-                                    disabled
-                                    title="Master the current chunk to unlock"
-                                    aria-label={`${s.title} (locked)`}
-                                    style={{
-                                      display: 'inline-flex',
-                                      alignItems: 'center',
-                                      justifyContent: 'center',
-                                      width: 18,
-                                      height: 18,
-                                      border: 'none',
-                                      borderRadius: 999,
-                                      background: 'transparent',
-                                      color: 'var(--label-3)',
-                                      opacity: 0.45,
-                                      cursor: 'not-allowed',
-                                      padding: 0,
-                                    }}
-                                  >
-                                    <LockSimple size={11} weight="light" />
-                                  </button>
-                                );
-                              }
-
-                              if (mastered && !active) {
-                                return (
-                                  <button
-                                    key={s.id}
-                                    type="button"
-                                    onClick={() => goToStep(idx)}
-                                    title={`Review: ${s.title}`}
-                                    aria-label={`Review ${s.title}`}
-                                    style={{
-                                      display: 'inline-flex',
-                                      alignItems: 'center',
-                                      justifyContent: 'center',
-                                      width: 18,
-                                      height: 18,
-                                      border: 'none',
-                                      borderRadius: 999,
-                                      background: 'transparent',
-                                      color: 'var(--status-green)',
-                                      cursor: 'pointer',
-                                      padding: 0,
-                                    }}
-                                  >
-                                    <CheckCircle size={15} weight="light" />
-                                  </button>
-                                );
-                              }
-
-                              return (
-                                <button
-                                  key={s.id}
-                                  type="button"
-                                  onClick={() => goToStep(idx)}
-                                  title={s.title}
-                                  aria-label={s.title}
-                                  aria-current={active ? 'step' : undefined}
-                                  className={`step-dot ${active ? 'active' : ''}`}
-                                  style={
-                                    active && mastered
-                                      ? { background: 'var(--status-green)' }
-                                      : undefined
-                                  }
-                                />
-                              );
-                            })}
-                          </div>
-
-                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                            {safeStepIdx > 0 && (
-                              <button
-                                type="button"
-                                className="btn btn-ghost btn-icon"
-                                onClick={() => goToStep(safeStepIdx - 1)}
-                                title="Previous chunk"
-                                aria-label="Previous chunk"
-                              >
-                                <CaretLeft size={14} weight="light" />
-                              </button>
-                            )}
-                            {allMastered && (
-                              <button
-                                type="button"
-                                className="btn btn-ghost"
-                                onClick={() => {
-                                  setDirection(1);
-                                  setPhase('post');
-                                }}
-                                style={{ fontSize: '0.75rem', padding: '3px 8px', minHeight: 24 }}
-                              >
-                                <span>Post-Mastery</span>
-                                <ArrowRight size={12} weight="light" />
-                              </button>
-                            )}
-                          </div>
+                            <Sparkle size={13} weight="light" />
+                            <span>Prove it</span>
+                          </button>
+                          <button
+                            type="button"
+                            role="tab"
+                            aria-selected={panelMode === 'ask'}
+                            className={panelMode === 'ask' ? 'active' : ''}
+                            onClick={() => {
+                              setPanelMode('ask');
+                              setPillPinned(true);
+                            }}
+                          >
+                            <ChatCircleText size={13} weight="light" />
+                            <span>Ask</span>
+                          </button>
                         </div>
 
-                        <h2
-                          className="t-title"
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-icon"
+                          onClick={collapsePill}
+                          title="Close"
+                          aria-label="Close panel"
                           style={{
-                            fontSize: '1.06rem',
-                            color: 'var(--label)',
-                            margin: 0,
+                            width: 24,
+                            height: 24,
+                            minWidth: 24,
+                            minHeight: 24,
+                            padding: 0,
+                            borderRadius: 999,
                           }}
                         >
-                          {currentStep.title}
-                        </h2>
-
-                        <p
-                          className="t-body"
-                          style={{
-                            color: 'var(--label-2)',
-                            margin: 0,
-                            lineHeight: 1.6,
-                          }}
-                        >
-                          {currentStep.explanation}
-                        </p>
+                          <X size={13} weight="light" />
+                        </button>
                       </div>
 
-                      {/* Right (~54%): Single human question + trace textarea + Check / Next + feedback */}
-                      <form
-                        onSubmit={handleCheckReasoning}
-                        style={{
-                          flex: '1 1 54%',
-                          minWidth: 0,
-                          minHeight: 0,
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: 10,
-                          overflowY: 'auto',
-                        }}
-                      >
-                        <p
-                          className="t-heading"
+                      {panelMode === 'prove' ? (
+                        <form
+                          onSubmit={handleCheckReasoning}
                           style={{
-                            fontSize: '0.9rem',
-                            color: 'var(--label)',
-                            flexShrink: 0,
-                            margin: 0,
-                          }}
-                        >
-                          {currentStep.checkpointPrompt}
-                        </p>
-
-                        <div
-                          style={{
-                            position: 'relative',
-                            flex: '1 1 auto',
-                            minHeight: 74,
                             display: 'flex',
+                            flexDirection: 'column',
+                            gap: 9,
                           }}
                         >
-                          <textarea
-                            className="textarea"
+                          <p
+                            className="t-heading"
                             style={{
-                              flex: 1,
-                              height: '100%',
-                              minHeight: 74,
-                              paddingRight: 48,
+                              fontSize: '0.86rem',
+                              color: 'var(--label)',
+                              margin: 0,
+                              lineHeight: 1.4,
                             }}
-                            placeholder="Explain your thinking in your own words…"
-                            value={traceInput}
-                            onChange={(e) => setTraceInput(e.target.value)}
-                          />
-                          <div style={{ position: 'absolute', right: 10, bottom: 10 }}>
-                            <VoiceMicButton
-                              whisperStatus={whisperStatus}
-                              disabled={checking}
-                              onTranscript={(text) =>
-                                setTraceInput((prev) => (prev ? `${prev} ${text}` : text))
-                              }
-                            />
-                          </div>
-                        </div>
+                          >
+                            {currentStep.checkpointPrompt}
+                          </p>
 
-                        {attachments?.length > 0 && (
-                          <div style={{ flexShrink: 0 }}>
+                          <div style={{ position: 'relative', display: 'flex' }}>
+                            <textarea
+                              className="textarea"
+                              rows={3}
+                              style={{
+                                minHeight: 72,
+                                maxHeight: 140,
+                                paddingRight: 44,
+                                fontSize: '0.84rem',
+                              }}
+                              placeholder="Explain your thinking in your own words…"
+                              value={traceInput}
+                              onChange={(e) => {
+                                setTraceInput(e.target.value);
+                                if (!pillPinned) setPillPinned(true);
+                              }}
+                              onKeyDown={(e) => {
+                                if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                                  handleCheckReasoning(e);
+                                }
+                              }}
+                            />
+                            <div style={{ position: 'absolute', right: 8, bottom: 8 }}>
+                              <VoiceMicButton
+                                whisperStatus={whisperStatus}
+                                disabled={checking}
+                                onTranscript={(text) => {
+                                  setPillPinned(true);
+                                  setTraceInput((prev) => (prev ? `${prev} ${text}` : text));
+                                }}
+                              />
+                            </div>
+                          </div>
+
+                          {attachments?.length > 0 && (
                             <AttachmentStrip
                               attachments={attachments}
                               onRemove={onRemoveAttachment}
                             />
-                          </div>
-                        )}
+                          )}
 
-                        <div
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'flex-end',
-                            gap: 8,
-                            flexShrink: 0,
-                          }}
-                        >
-                          <button
-                            type="submit"
-                            className={currentMastered ? 'btn btn-ghost' : 'btn btn-primary'}
-                            disabled={checking || !traceInput.trim()}
-                          >
-                            <Sparkle size={14} weight="light" />
-                            <span>{checking ? 'Checking…' : 'Check'}</span>
-                          </button>
-
-                          <AnimatePresence>
-                            {currentMastered && (
-                              <motion.button
-                                key="advance-btn"
-                                type="button"
-                                className="btn btn-primary"
-                                onClick={handleAdvance}
-                                initial={{ opacity: 0, x: 10, scale: 0.96 }}
-                                animate={{ opacity: 1, x: 0, scale: 1 }}
-                                exit={{ opacity: 0, x: 8, scale: 0.96 }}
-                                transition={SPRING_UI}
-                              >
-                                <span>{isLastStep ? 'Complete Topic' : 'Next'}</span>
-                                <ArrowRight size={14} weight="light" />
-                              </motion.button>
-                            )}
-                          </AnimatePresence>
-                        </div>
-
-                        {savedCheckpoint && (
-                          <motion.div
-                            key={`${currentStep.id}-${savedCheckpoint.verdict}-${savedCheckpoint.feedback}`}
-                            initial={{ opacity: 0, y: 4 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            transition={SPRING_UI}
-                            style={{
-                              flexShrink: 0,
-                              padding: '10px 12px',
-                              borderRadius: 'var(--r-md)',
-                              background:
-                                savedCheckpoint.verdict === 'strong'
-                                  ? 'var(--status-green-bg)'
-                                  : savedCheckpoint.verdict === 'partial'
-                                    ? 'var(--status-amber-bg)'
-                                    : 'var(--status-red-bg)',
-                              display: 'flex',
-                              flexDirection: 'column',
-                              gap: 4,
-                            }}
-                          >
-                            <div
+                          {savedCheckpoint && (
+                            <motion.div
+                              key={`${currentStep.id}-${savedCheckpoint.verdict}-${savedCheckpoint.feedback}`}
+                              initial={{ opacity: 0, y: 4 }}
+                              animate={{ opacity: 1, y: 0 }}
+                              transition={SPRING_UI}
                               style={{
+                                padding: '8px 10px',
+                                borderRadius: 'var(--r-md)',
+                                background:
+                                  savedCheckpoint.verdict === 'strong'
+                                    ? 'var(--status-green-bg)'
+                                    : savedCheckpoint.verdict === 'partial'
+                                      ? 'var(--status-amber-bg)'
+                                      : 'var(--status-red-bg)',
                                 display: 'flex',
-                                alignItems: 'center',
-                                gap: 7,
-                                fontWeight: 600,
-                                fontSize: '0.82rem',
-                                color: 'var(--label)',
+                                flexDirection: 'column',
+                                gap: 3,
                               }}
                             >
-                              {savedCheckpoint.verdict === 'strong' ? (
-                                <CheckCircle
-                                  size={15}
-                                  weight="light"
-                                  style={{ color: 'var(--status-green)', flexShrink: 0 }}
-                                />
-                              ) : (
-                                <Warning
-                                  size={15}
-                                  weight="light"
+                              <div
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'flex-start',
+                                  gap: 7,
+                                  fontWeight: 600,
+                                  fontSize: '0.8rem',
+                                  lineHeight: 1.4,
+                                  color: 'var(--label)',
+                                }}
+                              >
+                                {savedCheckpoint.verdict === 'strong' ? (
+                                  <CheckCircle
+                                    size={14}
+                                    weight="light"
+                                    style={{
+                                      color: 'var(--status-green)',
+                                      flexShrink: 0,
+                                      marginTop: 2,
+                                    }}
+                                  />
+                                ) : (
+                                  <Warning
+                                    size={14}
+                                    weight="light"
+                                    style={{
+                                      color:
+                                        savedCheckpoint.verdict === 'partial'
+                                          ? 'var(--status-amber)'
+                                          : 'var(--status-red)',
+                                      flexShrink: 0,
+                                      marginTop: 2,
+                                    }}
+                                  />
+                                )}
+                                <span>{savedCheckpoint.feedback}</span>
+                              </div>
+                              {savedCheckpoint.followUpNudge && (
+                                <p
+                                  className="t-caption"
                                   style={{
-                                    color:
-                                      savedCheckpoint.verdict === 'partial'
-                                        ? 'var(--status-amber)'
-                                        : 'var(--status-red)',
-                                    flexShrink: 0,
+                                    color: 'var(--label)',
+                                    margin: 0,
+                                    paddingLeft: 21,
                                   }}
-                                />
+                                >
+                                  {savedCheckpoint.followUpNudge}
+                                </p>
                               )}
-                              <span>{savedCheckpoint.feedback}</span>
+                            </motion.div>
+                          )}
+
+                          <div
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'flex-end',
+                              gap: 8,
+                            }}
+                          >
+                            <button
+                              type="submit"
+                              className={currentMastered ? 'btn btn-ghost' : 'btn btn-primary'}
+                              disabled={checking || !traceInput.trim()}
+                            >
+                              <Sparkle size={13} weight="light" />
+                              <span>{checking ? 'Checking…' : 'Check'}</span>
+                            </button>
+
+                            <AnimatePresence>
+                              {currentMastered && (
+                                <motion.button
+                                  key="advance-btn"
+                                  type="button"
+                                  className="btn btn-primary"
+                                  onClick={handleAdvance}
+                                  initial={{ opacity: 0, x: 8, scale: 0.96 }}
+                                  animate={{ opacity: 1, x: 0, scale: 1 }}
+                                  exit={{ opacity: 0, x: 6, scale: 0.96 }}
+                                  transition={SPRING_UI}
+                                >
+                                  <span>{isLastStep ? 'Complete Topic' : 'Next'}</span>
+                                  <ArrowRight size={13} weight="light" />
+                                </motion.button>
+                              )}
+                            </AnimatePresence>
+                          </div>
+                        </form>
+                      ) : (
+                        <form
+                          onSubmit={handleAskCanvas}
+                          style={{
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 9,
+                          }}
+                        >
+                          <div style={{ position: 'relative', display: 'flex' }}>
+                            <textarea
+                              className="textarea"
+                              rows={3}
+                              style={{
+                                minHeight: 72,
+                                maxHeight: 140,
+                                paddingRight: 44,
+                                fontSize: '0.84rem',
+                              }}
+                              placeholder="Ask anything about this sketch…"
+                              value={askInput}
+                              onChange={(e) => {
+                                setAskInput(e.target.value);
+                                if (!pillPinned) setPillPinned(true);
+                              }}
+                              onKeyDown={(e) => {
+                                if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                                  handleAskCanvas(e);
+                                }
+                              }}
+                            />
+                            <div style={{ position: 'absolute', right: 8, bottom: 8 }}>
+                              <VoiceMicButton
+                                whisperStatus={whisperStatus}
+                                disabled={asking}
+                                onTranscript={(text) => {
+                                  setPillPinned(true);
+                                  setAskInput((prev) => (prev ? `${prev} ${text}` : text));
+                                }}
+                              />
                             </div>
-                            {savedCheckpoint.followUpNudge && (
-                              <p className="t-caption" style={{ color: 'var(--label)', margin: 0 }}>
-                                {savedCheckpoint.followUpNudge}
-                              </p>
-                            )}
-                          </motion.div>
-                        )}
-                      </form>
-                    </div>
-                  </div>
+                          </div>
+
+                          {attachments?.length > 0 && (
+                            <AttachmentStrip
+                              attachments={attachments}
+                              onRemove={onRemoveAttachment}
+                            />
+                          )}
+
+                          {askError && (
+                            <p
+                              className="t-caption"
+                              style={{ color: 'var(--status-red)', margin: 0 }}
+                            >
+                              {askError}
+                            </p>
+                          )}
+
+                          <div
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: 8,
+                            }}
+                          >
+                            <span className="t-caption">
+                              Redraws the whiteboard live with your answer
+                            </span>
+                            <button
+                              type="submit"
+                              className="btn btn-primary"
+                              disabled={asking || !askInput.trim()}
+                            >
+                              <PaperPlaneRight size={13} weight="light" />
+                              <span>{asking ? 'Sketching…' : 'Ask Board'}</span>
+                            </button>
+                          </div>
+                        </form>
+                      )}
+                    </motion.div>
+                  )}
                 </motion.div>
-              </AnimatePresence>
-            ) : (
-              <div
-                style={{
-                  flex: 1,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  padding: 32,
-                }}
-              >
-                <p className="t-caption">No learning chunks available for this topic yet.</p>
               </div>
             )}
           </motion.div>
@@ -613,7 +922,7 @@ export default function TopicClassroom({
           <motion.div
             key="phase-post"
             custom={direction}
-            variants={SLIDE_VARIANTS}
+            variants={PHASE_VARIANTS}
             initial="enter"
             animate="center"
             exit="exit"
@@ -675,7 +984,15 @@ export default function TopicClassroom({
             </div>
 
             {/* Post-Mastery Content */}
-            <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+            <div
+              style={{
+                flex: 1,
+                minHeight: 0,
+                overflow: 'hidden',
+                display: 'flex',
+                flexDirection: 'column',
+              }}
+            >
               <AnimatePresence mode="wait">
                 {postTab === 'brief' && (
                   <motion.div

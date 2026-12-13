@@ -364,6 +364,17 @@ function registerIpc() {
     });
   });
 
+  ipcMain.handle('socratez:ask-canvas', async (_e, payload) => {
+    const profile = vault.getProfile();
+    const rum = vault.getRuminationFiles();
+    return antigravity.askCanvas({
+      ...payload,
+      model: profile.sdk?.model,
+      effort: profile.sdk?.effort,
+      agentInstructions: rum.agentInstructions,
+    });
+  });
+
   ipcMain.handle('socratez:search-vectors', (_e, query) => {
     return vault.vectorStore.query(query, 8);
   });
