@@ -1,13 +1,20 @@
 const { app, BrowserWindow, ipcMain, Menu, nativeTheme, shell } = require('electron');
 const path = require('path');
 const { VaultService } = require('./services/vault');
-const { AntigravityService } = require('./services/antigravity');
+const { createAgentService } = require('./services/codex');
 const { WhisperService } = require('./services/whisper');
+const { MemoryDecayService } = require('./services/memoryDecay');
+const { AuditLogService } = require('./services/auditLog');
+const { PromptStoreService } = require('./services/promptStore');
+const { findMissingPrerequisite } = require('./services/dagPlanner');
 
 let mainWindow = null;
 let vault = null;
 let antigravity = null;
 let whisper = null;
+let memoryDecay = null;
+let auditLog = null;
+let promptStore = null;
 let isRuminatingBeforeQuit = false;
 
 function sendMenuAction(action) {
@@ -140,6 +147,9 @@ function registerIpc() {
       topics: vault.listTopics(),
       graph: vault.getGraph(),
       rumination: vault.getRuminationFiles(),
+      duePropositions: memoryDecay.getDuePropositions({ limit: 8 }),
+      prompts: promptStore.getPrompts(),
+      auditEvents: auditLog.readEvents({ limit: 100 }),
       sdkStatus,
       whisperStatus,
       shouldUseDarkColors: nativeTheme.shouldUseDarkColors,
@@ -200,6 +210,49 @@ function registerIpc() {
     return vault.updateProfile({ onboarded: true });
   });
 
+  ipcMain.handle('socratez:probe-topic', async (_e, payload) => {
+    const profile = vault.getProfile();
+    const rum = vault.getRuminationFiles();
+    const res = await antigravity.probeTopic({
+      topic: payload.title,
+      scope: payload.scope || '',
+      examFormat: payload.examFormat || '',
+      attachments: payload.attachments || [],
+      model: profile.sdk?.model,
+      effort: profile.sdk?.effort,
+      agentInstructions: rum.agentInstructions,
+      promptOverride: promptStore.getPrompts().effective.probe,
+    });
+    auditLog.appendEvent({
+      type: 'probe_start',
+      topicTitle: payload.title,
+      summary: `Generated ${(res.questions || []).length} diagnostic probe questions for ${payload.title}`,
+      payload: { questionCount: (res.questions || []).length },
+    });
+    return res;
+  });
+
+  ipcMain.handle('socratez:evaluate-probe', async (_e, payload) => {
+    const profile = vault.getProfile();
+    const rum = vault.getRuminationFiles();
+    const res = await antigravity.evaluateProbe({
+      topic: payload.title,
+      questions: payload.questions || [],
+      answers: payload.answers || {},
+      model: profile.sdk?.model,
+      effort: profile.sdk?.effort,
+      agentInstructions: rum.agentInstructions,
+      promptOverride: promptStore.getPrompts().effective.probe,
+    });
+    auditLog.appendEvent({
+      type: 'probe_evaluated',
+      topicTitle: payload.title,
+      summary: res.summary || `Evaluated baseline probe for ${payload.title}`,
+      payload: { knownConcepts: res.knownConcepts, gaps: res.gaps },
+    });
+    return res;
+  });
+
   ipcMain.handle('socratez:research-topic', async (_e, payload) => {
     const profile = vault.getProfile();
     const rum = vault.getRuminationFiles();
@@ -214,6 +267,8 @@ function registerIpc() {
       attachments: payload.attachments || [],
       attachmentsDir: vault.attachmentsDir,
       memoryContext,
+      probeResult: payload.probeResult || null,
+      promptOverride: promptStore.getPrompts().effective.plan,
       model: profile.sdk?.model,
       effort: profile.sdk?.effort,
       agentInstructions: rum.agentInstructions,
@@ -255,7 +310,21 @@ function registerIpc() {
       tags: [topic.title, topic.examFormat].filter(Boolean),
     });
 
-    return { topic, topics: vault.listTopics(), graph, vectors: vault.vectorStore.list(30) };
+    auditLog.appendEvent({
+      type: 'topic_created',
+      topicId: topic.id,
+      topicTitle: topic.title,
+      summary: `Built ${(topic.steps || []).length}-step DAG curriculum for ${topic.title}`,
+      payload: { stepCount: (topic.steps || []).length, usedProbe: Boolean(payload.probeResult) },
+    });
+
+    return {
+      topic,
+      topics: vault.listTopics(),
+      graph,
+      vectors: vault.vectorStore.list(30),
+      auditEvents: auditLog.readEvents({ limit: 100 }),
+    };
   });
 
   ipcMain.handle('socratez:re-research-topic', async (_e, id) => {
@@ -329,7 +398,21 @@ function registerIpc() {
       tags: [topic.title, topic.examFormat].filter(Boolean),
     });
 
-    return { topic, topics: vault.listTopics(), graph, vectors: vault.vectorStore.list(30) };
+    auditLog.appendEvent({
+      type: 'topic_created',
+      topicId: topic.id,
+      topicTitle: topic.title,
+      summary: `Built ${(topic.steps || []).length}-step DAG curriculum for ${topic.title}`,
+      payload: { stepCount: (topic.steps || []).length, usedProbe: Boolean(payload.probeResult) },
+    });
+
+    return {
+      topic,
+      topics: vault.listTopics(),
+      graph,
+      vectors: vault.vectorStore.list(30),
+      auditEvents: auditLog.readEvents({ limit: 100 }),
+    };
   });
 
   ipcMain.handle('socratez:save-topic', (_e, topic) => {
@@ -344,7 +427,16 @@ function registerIpc() {
   ipcMain.handle('socratez:evaluate-checkpoint', async (_e, payload) => {
     const profile = vault.getProfile();
     const rum = vault.getRuminationFiles();
-    const res = await antigravity.evaluateCheckpoint({
+    const savedTopic = vault.getTopic(payload.topicId);
+    const savedStep = savedTopic?.steps?.find((step) => step.id === payload.stepId);
+    if (!savedStep || !payload.userTrace?.trim()) throw new Error('A reasoning step is required.');
+    const previous = savedTopic.checkpoints?.[savedStep.id];
+    const res = savedStep.kind === 'wall_question'
+      ? await antigravity.evaluateWallQuestion({ topicTitle: savedTopic.title, step: savedStep,
+          history: previous?.history || [], diagram: previous?.diagram || savedStep.diagram,
+          userTrace: payload.userTrace.trim(), model: profile.sdk?.model, effort: profile.sdk?.effort,
+          agentInstructions: rum.agentInstructions })
+      : await antigravity.evaluateCheckpoint({
       ...payload,
       diagramElements: payload.diagramElements || [],
       model: profile.sdk?.model,
@@ -352,21 +444,29 @@ function registerIpc() {
       agentInstructions: rum.agentInstructions,
     });
 
+    if (res.verdict !== 'strong' && res.coreConcept?.title) {
+      res.insertedChunks = await antigravity.teachCoreConcept({ concept: res.coreConcept,
+        topicTitle: savedTopic.title, problem: savedStep.checkpointPrompt,
+        model: profile.sdk?.model, effort: profile.sdk?.effort, agentInstructions: rum.agentInstructions });
+      res.remediationMode = 'core_concept';
+    }
+
     // Strengthen or keep thin trace in graph based on verdict
     const topic = vault.getTopic(payload.topicId);
     let insertedCount = 0;
     let insertedFirstIndex = null;
     if (topic) {
       if (
-        res.remediationMode === 'insert_chunks' &&
+        ['insert_chunks', 'core_concept'].includes(res.remediationMode) &&
         Array.isArray(res.insertedChunks) &&
         res.insertedChunks.length > 0
       ) {
         topic.steps = Array.isArray(topic.steps) ? topic.steps : [];
         const currentIdx = topic.steps.findIndex((s) => s.id === payload.stepId);
-        const insertIdx = currentIdx >= 0 ? currentIdx + 1 : topic.steps.length;
+        const coreRefresher = res.remediationMode === 'core_concept';
+        const insertIdx = currentIdx >= 0 ? currentIdx + (coreRefresher ? 0 : 1) : topic.steps.length;
         const stamp = Date.now().toString(36);
-        const newSteps = res.insertedChunks.slice(0, 2).map((chunk, i) => {
+        const newSteps = res.insertedChunks.slice(0, coreRefresher ? 5 : 2).map((chunk, i) => {
           const rawDiagram = chunk && chunk.diagram;
           const diagram =
             rawDiagram &&
@@ -388,12 +488,15 @@ function registerIpc() {
             expectedTrace: chunk?.expectedTrace || '',
             diagram,
             isRemedial: true,
+            kind: coreRefresher ? 'core_concept' : 'lesson',
+            ...(coreRefresher ? { requiresCheck: false, checkpointPrompt: '', coreConcept: res.coreConcept.title } : {}),
             parentStepId: payload.stepId,
           };
         });
         topic.steps.splice(insertIdx, 0, ...newSteps);
         insertedCount = newSteps.length;
         insertedFirstIndex = insertIdx;
+        if (coreRefresher) topic.currentStepIndex = insertIdx;
       }
 
       topic.checkpoints = {
@@ -428,9 +531,37 @@ function registerIpc() {
       ],
     });
 
+    memoryDecay.recordReview({
+      id: `${payload.topicId}:${payload.stepId}`,
+      topicId: payload.topicId,
+      topicTitle: payload.topicTitle,
+      concept: payload.stepTitle,
+      verdict: res.verdict,
+    });
+
+    const missingPrereq =
+      res.verdict !== 'strong' && insertedCount === 0 && topic
+        ? findMissingPrerequisite(topic.steps, topic.checkpoints, payload.stepId)
+        : null;
+
+    auditLog.appendEvent({
+      type: 'checkpoint_evaluated',
+      topicId: payload.topicId,
+      topicTitle: payload.topicTitle,
+      summary: `${payload.stepTitle}: verdict=${res.verdict}${missingPrereq ? ` -> routed to prereq ${missingPrereq.title}` : ''}`,
+      payload: {
+        stepId: payload.stepId,
+        verdict: res.verdict,
+        routedPrereqStepId: missingPrereq?.id || null,
+      },
+    });
+
     return {
       ...res,
       ...(insertedCount > 0 ? { insertedCount, insertedFirstIndex } : {}),
+      routedPrereqStepId: missingPrereq?.id || null,
+      duePropositions: memoryDecay.getDuePropositions({ limit: 8 }),
+      auditEvents: auditLog.readEvents({ limit: 100 }),
       graph,
       topics: vault.listTopics(),
     };
@@ -448,11 +579,13 @@ function registerIpc() {
     const skipSteps = [];
     for (let i = startIdx; i < steps.length && skipSteps.length < 4; i += 1) {
       const step = steps[i];
+      if (step?.kind === 'wall_question') break;
       if (step && checkpoints[step.id]?.verdict !== 'strong') {
         skipSteps.push(step);
       }
     }
 
+    if (!skipSteps.length) throw new Error('Complete this wall question before skipping ahead.');
     const res = await antigravity.generateFastForward({
       topicTitle: topic.title || payload.topicTitle || '',
       upcomingSteps: skipSteps.map((s) => ({
@@ -675,11 +808,43 @@ function registerIpc() {
     return { ...res, shouldUseDarkColors: nativeTheme.shouldUseDarkColors };
   });
 
-  ipcMain.handle('socratez:whisper-status', () => whisper.getStatus());
+  ipcMain.handle('socratez:whisper-status', () => {
+    const profile = vault.getProfile();
+    const lang = profile.language || profile.whisper?.language || 'en';
+    return whisper.getStatus(lang);
+  });
 
   ipcMain.handle('socratez:whisper-transcribe', (_e, payload) => {
-    return whisper.transcribeAudioBuffer(payload.base64Audio, payload.mimeType);
+    const profile = vault.getProfile();
+    const lang = payload.language || profile.language || profile.whisper?.language || 'en';
+    return whisper.transcribeAudioBuffer(payload.base64Audio, payload.mimeType, payload.context, lang);
   });
+
+  ipcMain.handle('socratez:get-prompts', () => promptStore.getPrompts());
+  ipcMain.handle('socratez:save-prompts', (_e, overrides) => {
+    const next = promptStore.savePrompts(overrides);
+    auditLog.appendEvent({
+      type: 'prompts_updated',
+      summary: 'Updated editable system prompt overrides',
+      payload: { keys: Object.keys(overrides || {}) },
+    });
+    return next;
+  });
+  ipcMain.handle('socratez:reset-prompts', () => {
+    const next = promptStore.resetPrompts();
+    auditLog.appendEvent({
+      type: 'prompts_reset',
+      summary: 'Reset system prompt overrides to defaults',
+    });
+    return next;
+  });
+
+  ipcMain.handle('socratez:get-audit-log', (_e, opts) => auditLog.readEvents(opts || { limit: 100 }));
+  ipcMain.handle('socratez:clear-audit-log', () => {
+    auditLog.clear();
+    return [];
+  });
+  ipcMain.handle('socratez:get-due-propositions', () => memoryDecay.getDuePropositions({ limit: 8 }));
 
   ipcMain.handle('socratez:open-vault', () => {
     return shell.openPath(vault.vaultDir);
@@ -688,8 +853,11 @@ function registerIpc() {
 
 app.whenReady().then(() => {
   vault = new VaultService(path.join(app.getPath('userData'), 'vault'));
-  antigravity = new AntigravityService();
+  antigravity = createAgentService(() => vault.getProfile(), { workingDirectory: app.getPath('userData') });
   whisper = new WhisperService();
+  memoryDecay = new MemoryDecayService(vault.vaultDir);
+  auditLog = new AuditLogService(vault.vaultDir);
+  promptStore = new PromptStoreService(vault.vaultDir);
 
   buildAppMenu();
   registerIpc();

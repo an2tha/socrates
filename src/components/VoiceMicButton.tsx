@@ -1,7 +1,9 @@
 import { useRef, useState } from 'react';
 import { Microphone, Stop, CircleNotch } from '@phosphor-icons/react';
+import { useI18n } from '../lib/i18n';
 
-export default function VoiceMicButton({ onTranscript, whisperStatus, disabled }) {
+export default function VoiceMicButton({ onTranscript, whisperStatus, disabled, existingText = '' }) {
+  const { t, language, languageMeta } = useI18n();
   const [recording, setRecording] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
   const [hint, setHint] = useState('');
@@ -19,7 +21,7 @@ export default function VoiceMicButton({ onTranscript, whisperStatus, disabled }
     }
 
     if (!whisperStatus?.available) {
-      setHint('Whisper not installed');
+      setHint(whisperStatus?.installHint || 'Whisper model unavailable');
       return;
     }
 
@@ -46,11 +48,13 @@ export default function VoiceMicButton({ onTranscript, whisperStatus, disabled }
           const res = await window.socratez.whisperTranscribe({
             base64Audio,
             mimeType: blob.type || 'audio/webm',
+            context: existingText.slice(-600),
+            language,
           });
           if (res?.ok && res.text) {
             onTranscript(res.text);
           } else {
-            setHint('Transcription failed');
+            setHint(res?.error || 'No speech detected. Try again.');
           }
         } catch {
           setHint('Transcription failed');
@@ -62,8 +66,8 @@ export default function VoiceMicButton({ onTranscript, whisperStatus, disabled }
       recorderRef.current = recorder;
       recorder.start();
       setRecording(true);
-    } catch {
-      setHint('Mic unavailable');
+    } catch (error) {
+      setHint(error.message || 'Microphone access denied. Check system microphone permissions.');
     }
   }
 
@@ -75,8 +79,12 @@ export default function VoiceMicButton({ onTranscript, whisperStatus, disabled }
         className={`btn-mic-circle ${recording ? 'recording' : ''}`}
         onClick={toggleRecording}
         disabled={disabled || transcribing}
-        title={whisperStatus?.available ? 'Voice input (Local Whisper)' : whisperStatus?.installHint || 'Local Whisper'}
-        aria-label={recording ? 'Stop recording' : 'Voice input'}
+        title={
+          whisperStatus?.available
+            ? t('voice.start', { lang: languageMeta.nativeLabel })
+            : whisperStatus?.installHint || 'Local Whisper'
+        }
+        aria-label={recording ? t('voice.stop') : t('voice.start', { lang: languageMeta.nativeLabel })}
       >
         {transcribing ? (
           <CircleNotch size={16} weight="light" />

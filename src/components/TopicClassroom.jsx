@@ -1,3 +1,4 @@
+import { appendDictation } from '../lib/dictation';
 import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
@@ -9,6 +10,7 @@ import {
   ChatCircleText,
   CheckCircle,
   FastForward,
+  Rewind,
   Feather,
   LockSimple,
   PaperPlaneRight,
@@ -20,6 +22,7 @@ import {
 } from '@phosphor-icons/react';
 import { SPRING_UI, SPRING_SHEET } from '../lib/springs';
 import WhiteboardStage from './WhiteboardStage';
+import TopicDagBar from './TopicDagBar';
 import VoiceMicButton from './VoiceMicButton';
 import JudgementView from './JudgementView';
 import AttachmentStrip from './AttachmentStrip';
@@ -47,13 +50,13 @@ const PHASE_VARIANTS = {
 };
 
 function isInfoChunk(step) {
-  return Boolean(step && (step.requiresCheck === false || !step.checkpointPrompt?.trim()));
+  return Boolean(step && step.kind !== 'wall_question' && (step.requiresCheck === false || !step.checkpointPrompt?.trim()));
 }
 
 function computeMastery(topic) {
   const steps = topic?.steps || [];
   const isStepMastered = (stepId) => topic?.checkpoints?.[stepId]?.verdict === 'strong';
-  const hasRemedialChildren = (stepId) => (topic?.checkpoints?.[stepId]?.insertedCount || 0) > 0;
+  const hasRemedialChildren = (stepId) => topic?.checkpoints?.[stepId]?.remediationMode !== 'core_concept' && (topic?.checkpoints?.[stepId]?.insertedCount || 0) > 0;
   const isStepCleared = (stepId) => isStepMastered(stepId) || hasRemedialChildren(stepId);
   const firstUnclearedIdx = steps.findIndex((s) => !isStepCleared(s.id));
   const allMastered =
@@ -95,7 +98,9 @@ export default function TopicClassroom({
   // Prove it state
   const [traceInput, setTraceInput] = useState('');
   const [checking, setChecking] = useState(false);
+  const [checkError, setCheckError] = useState('');
   const [remedialTargets, setRemedialTargets] = useState({});
+  const [routedFromStepId, setRoutedFromStepId] = useState(null);
 
   // Ask whiteboard state
   const [askInput, setAskInput] = useState('');
@@ -106,6 +111,7 @@ export default function TopicClassroom({
   // Post-mastery state
   const [rawPractice, setRawPractice] = useState(topic?.rawPracticeTrace || '');
   const [shapedDraft, setShapedDraft] = useState(topic?.shapedDraft || '');
+  const [practiceError, setPracticeError] = useState('');
   const [shaping, setShaping] = useState(false);
   const [judging, setJudging] = useState(false);
 
@@ -174,6 +180,7 @@ export default function TopicClassroom({
   const safeStepIdx = Math.max(0, Math.min(stepIdx, highestUnlockedIndex));
   const currentStep = steps[safeStepIdx] || steps[0];
   const savedCheckpoint = currentStep ? topic?.checkpoints?.[currentStep.id] : null;
+  const currentIsWall = currentStep?.kind === 'wall_question';
   const currentIsInfo = isInfoChunk(currentStep);
   const currentMastered = currentStep ? isStepMastered(currentStep.id) : false;
   const currentRemedialInfo = currentStep ? remedialTargets[currentStep.id] : null;
@@ -185,12 +192,13 @@ export default function TopicClassroom({
       : typeof savedCheckpoint?.insertedFirstIndex === 'number'
         ? savedCheckpoint.insertedFirstIndex
         : safeStepIdx + 1;
-  const hasRemedialDive = !currentMastered && currentRemedialCount > 0;
+  const hasRemedialDive = !currentMastered && savedCheckpoint?.remediationMode !== 'core_concept' && currentRemedialCount > 0;
   const isLastStep = steps.length > 0 && safeStepIdx === steps.length - 1;
   const currentLiveUpdate = currentStep ? liveUpdates[currentStep.id] || null : null;
 
   useEffect(() => {
-    setTraceInput(savedCheckpoint?.userTrace || '');
+    setTraceInput(currentIsWall ? '' : savedCheckpoint?.userTrace || '');
+    setCheckError('');
     setAskInput('');
     setAskError('');
   }, [currentStep?.id, topic?.id]);
@@ -252,6 +260,7 @@ export default function TopicClassroom({
   }
 
   function goToStep(nextIdx) {
+    if (checking || asking) return;
     if (nextIdx < 0 || nextIdx > highestUnlockedIndex || nextIdx === safeStepIdx) return;
     collapsePill();
     setPanelMode('prove');
@@ -316,6 +325,7 @@ export default function TopicClassroom({
     e?.preventDefault();
     if (!traceInput.trim() || !currentStep || checking) return;
     setChecking(true);
+    setCheckError('');
     setPillPinned(true);
     const rawElements = currentLiveUpdate?.diagram?.elements || currentStep?.diagram?.elements || [];
     const diagramElements = rawElements
@@ -336,7 +346,21 @@ export default function TopicClassroom({
         diagramElements,
         attachments,
       });
-      if (res?.insertedCount > 0) {
+      if (res?.remediationMode === 'core_concept') {
+        setDirection(-1);
+        setStepIdx(res.insertedFirstIndex);
+        setTraceInput('');
+        collapsePill();
+      } else if (res?.routedPrereqStepId) {
+        const prereqIdx = steps.findIndex((s) => s.id === res.routedPrereqStepId);
+        if (prereqIdx >= 0) {
+          setRoutedFromStepId(currentStep.id);
+          setDirection(-1);
+          setStepIdx(prereqIdx);
+          setTraceInput('');
+          collapsePill();
+        }
+      } else if (res?.insertedCount > 0) {
         setRemedialTargets((prev) => ({
           ...prev,
           [currentStep.id]: {
@@ -348,7 +372,14 @@ export default function TopicClassroom({
           },
         }));
       }
-      collapsePill();
+      if (res?.remediationMode === 'core_concept') {
+        collapsePill();
+      } else if (currentIsWall) {
+        setTraceInput('');
+        setPillPinned(res?.verdict !== 'strong');
+      } else collapsePill();
+    } catch (err) {
+      setCheckError(err.message || 'Could not check your reasoning. Please retry.');
     } finally {
       setChecking(false);
     }
@@ -368,7 +399,7 @@ export default function TopicClassroom({
       const res = await api({
         topicTitle: topic.title,
         stepTitle: currentStep.title,
-        explanation: currentLiveUpdate?.spokenNote || currentStep.explanation,
+        explanation: [currentLiveUpdate?.spokenNote || currentStep.explanation, currentStep.checkpointPrompt, JSON.stringify({ diagram: currentLiveUpdate?.diagram || savedCheckpoint?.diagram || currentStep.diagram, reasoningHistory: savedCheckpoint?.history || [] })].filter(Boolean).join('\n'),
         question,
         attachments,
       });
@@ -393,6 +424,7 @@ export default function TopicClassroom({
 
   async function handleShape() {
     if (!rawPractice.trim() || shaping) return;
+    setPracticeError('');
     setShaping(true);
     try {
       const res = await onShapeOutput({
@@ -404,6 +436,8 @@ export default function TopicClassroom({
       });
       setShapedDraft(res.shapedDraft || '');
       onSaveTopic({ ...topic, rawPracticeTrace: rawPractice, shapedDraft: res.shapedDraft || '' });
+    } catch (error) {
+      setPracticeError(error.message || 'Could not shape your answer. Please retry.');
     } finally {
       setShaping(false);
     }
@@ -412,6 +446,7 @@ export default function TopicClassroom({
   async function handleJudge() {
     const text = (shapedDraft || rawPractice).trim();
     if (!text || judging) return;
+    setPracticeError('');
     setJudging(true);
     try {
       await onJudgeEssay({
@@ -423,6 +458,8 @@ export default function TopicClassroom({
         attachments,
       });
       setPostTab('judge');
+    } catch (error) {
+      setPracticeError(error.message || 'Could not review your answer. Please retry.');
     } finally {
       setJudging(false);
     }
@@ -552,6 +589,35 @@ export default function TopicClassroom({
               isMastered={currentMastered}
               isRemedial={Boolean(currentStep?.isRemedial)}
             />
+
+            {/* DAG Dependency Strip & Prerequisite Routing Indicator (top-center) */}
+            {steps.length > 1 && (
+              <div
+                style={{
+                  position: 'absolute',
+                  top: 14,
+                  left: '50%',
+                  transform: 'translateX(-50%)',
+                  zIndex: 18,
+                  maxWidth: 'calc(100% - 160px)',
+                }}
+              >
+                <TopicDagBar
+                  steps={steps}
+                  checkpoints={topic?.checkpoints || {}}
+                  activeStepId={currentStep?.id}
+                  routedFromStepId={routedFromStepId}
+                  onSelectStep={(targetId) => {
+                    const idx = steps.findIndex((s) => s.id === targetId);
+                    if (idx >= 0) {
+                      setDirection(idx >= safeStepIdx ? 1 : -1);
+                      setStepIdx(idx);
+                      if (targetId === routedFromStepId) setRoutedFromStepId(null);
+                    }
+                  }}
+                />
+              </div>
+            )}
 
             {/* Minimal Floating Progress Dots (top-left) */}
             {steps.length > 0 && (
@@ -895,9 +961,9 @@ export default function TopicClassroom({
                             display: 'inline-flex',
                             alignItems: 'center',
                             gap: 8,
-                            border: '1px solid rgba(234, 88, 12, 0.35)',
-                            background: 'rgba(234, 88, 12, 0.14)',
-                            color: '#ea580c',
+                            border: '1px solid rgba(6, 182, 212, 0.35)',
+                            background: 'rgba(6, 182, 212, 0.14)',
+                            color: 'var(--feedback-cyan)',
                             font: 'inherit',
                             fontSize: '0.84rem',
                             fontWeight: 600,
@@ -935,7 +1001,7 @@ export default function TopicClassroom({
                             weight="light"
                             style={{ color: 'var(--accent)' }}
                           />
-                          <span>Explain it back</span>
+                          <span>{currentIsWall ? 'Reason it through' : 'Explain it back'}</span>
                         </button>
                       )}
                     </motion.div>
@@ -977,7 +1043,7 @@ export default function TopicClassroom({
                             <span>Ask</span>
                           </div>
                         ) : (
-                          <div className="segmented" role="tablist" aria-label="Whiteboard actions">
+                          <div className="segmented segmented-sliding" role="tablist" aria-label="Whiteboard actions">
                             <button
                               type="button"
                               role="tab"
@@ -988,7 +1054,14 @@ export default function TopicClassroom({
                                 setPillPinned(true);
                               }}
                             >
-                              <PenNib size={13} weight="light" />
+                              {panelMode === 'prove' && (
+                                <motion.span
+                                  layoutId="whiteboard-action-thumb"
+                                  className="segmented-thumb"
+                                  transition={{ type: 'spring', bounce: 0, duration: 0.26 }}
+                                />
+                              )}
+                              <PenNib size={13} weight={panelMode === 'prove' ? 'regular' : 'light'} />
                               <span>Prove it</span>
                             </button>
                             <button
@@ -1001,7 +1074,14 @@ export default function TopicClassroom({
                                 setPillPinned(true);
                               }}
                             >
-                              <ChatCircleText size={13} weight="light" />
+                              {panelMode === 'ask' && (
+                                <motion.span
+                                  layoutId="whiteboard-action-thumb"
+                                  className="segmented-thumb"
+                                  transition={{ type: 'spring', bounce: 0, duration: 0.26 }}
+                                />
+                              )}
+                              <ChatCircleText size={13} weight={panelMode === 'ask' ? 'regular' : 'light'} />
                               <span>Ask</span>
                             </button>
                           </div>
@@ -1057,7 +1137,8 @@ export default function TopicClassroom({
                                 paddingRight: 44,
                                 fontSize: '0.84rem',
                               }}
-                              placeholder="Explain your thinking in your own words…"
+                              aria-label={currentIsWall ? "Your next reasoning step" : "Your reasoning"}
+                              placeholder={currentIsWall ? "What follows next, and why?" : "Explain your thinking in your own words…"}
                               value={traceInput}
                               onChange={(e) => {
                                 setTraceInput(e.target.value);
@@ -1071,23 +1152,32 @@ export default function TopicClassroom({
                             />
                             <div style={{ position: 'absolute', right: 8, bottom: 8 }}>
                               <VoiceMicButton
+                                  existingText={traceInput}
                                 whisperStatus={whisperStatus}
                                 disabled={checking}
                                 onTranscript={(text) => {
                                   setPillPinned(true);
-                                  setTraceInput((prev) => (prev ? `${prev} ${text}` : text));
+                                  setTraceInput((prev) => appendDictation(prev, text));
                                 }}
                               />
                             </div>
                           </div>
 
-                          {attachments?.length > 0 && (
+                          {practiceError && <p role="alert">{practiceError}</p>}
+                        {attachments?.length > 0 && (
                             <AttachmentStrip
                               attachments={attachments}
                               onRemove={onRemoveAttachment}
                             />
                           )}
 
+                          {checkError && <p role="alert" className="t-caption">{checkError}</p>}
+                          {currentIsWall && savedCheckpoint?.history?.length > 0 && (
+                            <details style={{ maxHeight: 160, overflowY: 'auto' }}>
+                              <summary className="t-caption">{savedCheckpoint.history.length} reasoning steps so far</summary>
+                              <ol>{savedCheckpoint.history.map((turn, i) => <li key={i} className="t-caption" style={{ marginTop: 8 }}><RichText text={turn.userTrace} /><p><RichText text={turn.feedback} /></p></li>)}</ol>
+                            </details>
+                          )}
                           {savedCheckpoint && (
                             <motion.div
                               key={`${currentStep.id}-${savedCheckpoint.verdict}-${savedCheckpoint.feedback}`}
@@ -1101,8 +1191,8 @@ export default function TopicClassroom({
                                   savedCheckpoint.verdict === 'strong'
                                     ? 'var(--status-green-bg)'
                                     : savedCheckpoint.verdict === 'partial'
-                                      ? 'var(--status-amber-bg)'
-                                      : 'var(--status-red-bg)',
+                                      ? 'var(--feedback-cyan-bg)'
+                                      : 'var(--feedback-cyan-bg)',
                                 display: 'flex',
                                 flexDirection: 'column',
                                 gap: 3,
@@ -1136,8 +1226,8 @@ export default function TopicClassroom({
                                     style={{
                                       color:
                                         savedCheckpoint.verdict === 'partial'
-                                          ? 'var(--status-amber)'
-                                          : 'var(--status-red)',
+                                          ? 'var(--feedback-cyan)'
+                                          : 'var(--feedback-cyan)',
                                       flexShrink: 0,
                                       marginTop: 2,
                                     }}
@@ -1174,7 +1264,7 @@ export default function TopicClassroom({
                               disabled={checking || !traceInput.trim()}
                             >
                               <Check size={13} weight="light" />
-                              <span>{checking ? 'Checking…' : 'Check'}</span>
+                              <span>{checking ? 'Checking…' : currentIsWall ? 'Add reasoning step' : 'Check'}</span>
                             </button>
 
                             <AnimatePresence>
@@ -1204,9 +1294,9 @@ export default function TopicClassroom({
                                   exit={{ opacity: 0, x: 6, scale: 0.96 }}
                                   transition={SPRING_UI}
                                   style={{
-                                    borderColor: 'rgba(234, 88, 12, 0.38)',
-                                    background: 'rgba(234, 88, 12, 0.14)',
-                                    color: '#ea580c',
+                                    borderColor: 'rgba(6, 182, 212, 0.38)',
+                                    background: 'rgba(6, 182, 212, 0.14)',
+                                    color: 'var(--feedback-cyan)',
                                   }}
                                 >
                                   <span>Dive deeper ({currentRemedialCount} new)</span>
@@ -1249,17 +1339,19 @@ export default function TopicClassroom({
                             />
                             <div style={{ position: 'absolute', right: 8, bottom: 8 }}>
                               <VoiceMicButton
+                                  existingText={askInput}
                                 whisperStatus={whisperStatus}
                                 disabled={asking}
                                 onTranscript={(text) => {
                                   setPillPinned(true);
-                                  setAskInput((prev) => (prev ? `${prev} ${text}` : text));
+                                  setAskInput((prev) => appendDictation(prev, text));
                                 }}
                               />
                             </div>
                           </div>
 
-                          {attachments?.length > 0 && (
+                          {practiceError && <p role="alert">{practiceError}</p>}
+                        {attachments?.length > 0 && (
                             <AttachmentStrip
                               attachments={attachments}
                               onRemove={onRemoveAttachment}
@@ -1303,8 +1395,15 @@ export default function TopicClassroom({
               </div>
             )}
 
+            {safeStepIdx > 0 && (
+              <button type="button" className="btn btn-ghost" disabled={checking || asking}
+                onClick={() => goToStep(safeStepIdx - 1)} title="Return to the previous chunk"
+                style={{ position: 'absolute', top: 54, left: 20, zIndex: 20, fontSize: '0.78rem' }}>
+                <Rewind size={14} weight="light" /> Rewind
+              </button>
+            )}
             {/* Quiet "I know this" Fast-Forward trigger (bottom-right) */}
-            {!allMastered && currentStep && (
+            {!allMastered && currentStep && !currentIsWall && (
               <button
                 type="button"
                 className="btn btn-ghost"
@@ -1524,15 +1623,17 @@ export default function TopicClassroom({
                           />
                           <div style={{ position: 'absolute', right: 10, bottom: 10 }}>
                             <VoiceMicButton
+                                  existingText={rawPractice}
                               whisperStatus={whisperStatus}
                               disabled={shaping}
                               onTranscript={(t) =>
-                                setRawPractice((prev) => (prev ? `${prev} ${t}` : t))
+                                setRawPractice((prev) => appendDictation(prev, t))
                               }
                             />
                           </div>
                         </div>
 
+                        {practiceError && <p role="alert">{practiceError}</p>}
                         {attachments?.length > 0 && (
                           <div style={{ flexShrink: 0 }}>
                             <AttachmentStrip
@@ -1817,10 +1918,11 @@ export default function TopicClassroom({
                     />
                     <div style={{ position: 'absolute', right: 8, bottom: 8 }}>
                       <VoiceMicButton
+                                  existingText={ffTrace}
                         whisperStatus={whisperStatus}
                         disabled={ffSubmitting}
                         onTranscript={(text) =>
-                          setFfTrace((prev) => (prev ? `${prev} ${text}` : text))
+                          setFfTrace((prev) => appendDictation(prev, text))
                         }
                       />
                     </div>
@@ -1843,8 +1945,8 @@ export default function TopicClassroom({
                       style={{
                         padding: '10px 12px',
                         borderRadius: 'var(--r-md)',
-                        background: 'var(--status-amber-bg)',
-                        border: '1px solid rgba(234, 88, 12, 0.28)',
+                        background: 'var(--feedback-cyan-bg)',
+                        border: '1px solid rgba(6, 182, 212, 0.28)',
                         display: 'flex',
                         flexDirection: 'column',
                         gap: 4,
@@ -1857,7 +1959,7 @@ export default function TopicClassroom({
                           gap: 7,
                           fontSize: '0.8rem',
                           fontWeight: 600,
-                          color: 'var(--status-amber)',
+                          color: 'var(--feedback-cyan)',
                         }}
                       >
                         <Warning size={14} weight="light" style={{ flexShrink: 0 }} />

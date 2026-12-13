@@ -1,13 +1,38 @@
-import { useState, useEffect, useId } from 'react';
+import { useState, useEffect, useId, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ArrowCounterClockwise, CheckCircle } from '@phosphor-icons/react';
 import { SPRING_UI } from '../lib/springs';
 import RichText from './RichText';
+import DiagramFrame from './DiagramFrame';
 
 const CAMERA_TRANSITION = {
   type: 'spring',
   bounce: 0,
   duration: 0.62,
+};
+
+const STAGE_VARIANTS = {
+  enter: (dir) => ({
+    opacity: 0,
+    x: dir >= 0 ? 260 : -260,
+    y: dir >= 0 ? 40 : -40,
+    rotateY: dir >= 0 ? 16 : -16,
+    scale: 0.88,
+  }),
+  center: {
+    opacity: 1,
+    x: 0,
+    y: 0,
+    rotateY: 0,
+    scale: 1,
+  },
+  exit: (dir) => ({
+    opacity: 0,
+    x: dir >= 0 ? -260 : 260,
+    y: dir >= 0 ? -40 : 40,
+    rotateY: dir >= 0 ? -16 : 16,
+    scale: 0.88,
+  }),
 };
 
 const SKETCH_EASE = [0.22, 1, 0.36, 1];
@@ -225,6 +250,15 @@ export default function WhiteboardStage({
   isRemedial = false,
   onReplay,
 }) {
+  const stageRef = useRef(null);
+  const prevStepIndexRef = useRef(stepIndex);
+  const navDirectionRef = useRef(1);
+  if (stepIndex !== prevStepIndexRef.current) {
+    navDirectionRef.current = stepIndex > prevStepIndexRef.current ? 1 : -1;
+    prevStepIndexRef.current = stepIndex;
+  }
+  const navDirection = navDirectionRef.current;
+  useEffect(() => { if (stageRef.current) stageRef.current.scrollTop = 0; }, [step?.id]);
   const rawUid = useId();
   const uid = rawUid.replace(/[^a-zA-Z0-9_-]/g, '');
 
@@ -247,8 +281,8 @@ export default function WhiteboardStage({
   }, []);
 
   const diffColors = {
-    orange: isDark ? '#fb923c' : '#ea580c',
-    orangeTint: 'rgba(234, 88, 12, 0.12)',
+    orange: isDark ? '#67e8f9' : '#0e7490',
+    orangeTint: 'rgba(6, 182, 212, 0.12)',
     green: isDark ? '#4ade80' : '#16a34a',
     greenTint: 'rgba(22, 163, 74, 0.12)',
   };
@@ -278,7 +312,9 @@ export default function WhiteboardStage({
           sanitizeSvgMarkup(d.svgMarkup).length > 0)
     );
 
-  const rawDiagram =
+  const rawDiagram = step?.kind === 'wall_question'
+    ? (hasNewerLiveUpdate ? liveUpdate?.diagram : null) || step.diagram || { elements: [] }
+    :
     (hasDiagramContent(liveUpdate?.diagram) ? liveUpdate.diagram : null) ||
     (hasDiagramContent(step?.diagram) ? step.diagram : null) ||
     (step ? synthesizeFallbackDiagram(step, liveUpdate, isMastered) : null);
@@ -381,7 +417,7 @@ export default function WhiteboardStage({
   const hasUserTrace = Boolean(step && userTrace);
 
   const liveCallout = hasNewerLiveUpdate ? liveUpdate?.callout || '' : '';
-  const spokenText = (
+  const spokenText = (step?.kind === 'wall_question' ? (hasNewerLiveUpdate ? liveUpdate.spokenNote : step.checkpointPrompt) :
     hasNewerLiveUpdate
       ? liveUpdate?.spokenNote
       : checkpoint?.feedback || liveUpdate?.spokenNote || step?.explanation || ''
@@ -389,7 +425,7 @@ export default function WhiteboardStage({
   const words = spokenText ? spokenText.split(/\s+/) : [];
 
   const drawKey = step
-    ? `${step.id}-${liveUpdate?.version || 0}-${replayKey}`
+    ? `${step.id}-${liveUpdate?.version || 0}-${diffVersion}-${replayKey}`
     : `empty-${replayKey}`;
 
   const narrationKey = step
@@ -1038,25 +1074,28 @@ export default function WhiteboardStage({
       </AnimatePresence>
 
       {/* 3D Panning Camera Stage */}
-      <div
+      <div ref={stageRef}
         style={{
           width: '100%',
           height: '100%',
           display: 'flex',
-          alignItems: 'center',
+          alignItems: 'flex-start',
+          overflowY: 'auto',
           justifyContent: 'center',
-          padding: '54px 32px 104px',
+          padding: '74px 32px 220px',
           perspective: 1200,
           transformStyle: 'preserve-3d',
         }}
       >
-        <AnimatePresence mode="wait">
+        <AnimatePresence mode="wait" custom={navDirection}>
           {step ? (
             <motion.div
               key={step.id}
-              initial={{ opacity: 0, x: 260, y: 40, rotateY: 16, scale: 0.88 }}
-              animate={{ opacity: 1, x: 0, y: 0, rotateY: 0, scale: 1 }}
-              exit={{ opacity: 0, x: -260, y: -40, rotateY: -16, scale: 0.88 }}
+              custom={navDirection}
+              variants={STAGE_VARIANTS}
+              initial="enter"
+              animate="center"
+              exit="exit"
               transition={CAMERA_TRANSITION}
               style={{
                 width: '100%',
@@ -1090,7 +1129,7 @@ export default function WhiteboardStage({
                     maxWidth: 720,
                   }}
                 >
-                  {(isRemedial || isMastered || hasNewerLiveUpdate) && (
+                  {(step.kind === 'wall_question' || isMastered) && (
                     <motion.div
                       initial={{ opacity: 0, y: 6 }}
                       animate={{ opacity: 1, y: 0 }}
@@ -1101,25 +1140,7 @@ export default function WhiteboardStage({
                         gap: 8,
                       }}
                     >
-                      {isRemedial && (
-                        <span
-                          className="t-caption"
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            padding: '2px 9px',
-                            borderRadius: 999,
-                            fontSize: '0.7rem',
-                            fontWeight: 500,
-                            letterSpacing: '0.02em',
-                            color: diffColors.orange,
-                            background: diffColors.orangeTint,
-                            border: '1px solid rgba(234, 88, 12, 0.24)',
-                          }}
-                        >
-                          Deep dive
-                        </span>
-                      )}
+                      {step.kind === 'wall_question' && <span className="t-caption">{isMastered ? 'Problem solved' : 'Reason through this problem'}</span>}
                       {isMastered && (
                         <span
                           className="t-caption"
@@ -1133,17 +1154,6 @@ export default function WhiteboardStage({
                         >
                           <CheckCircle size={12} weight="light" />
                           Mastered
-                        </span>
-                      )}
-                      {hasNewerLiveUpdate && (
-                        <span
-                          className="t-caption"
-                          style={{
-                            color: 'var(--accent-text)',
-                            fontWeight: 500,
-                          }}
-                        >
-                          {isMastered ? '· Live answer' : 'Live answer'}
                         </span>
                       )}
                     </motion.div>
@@ -1193,6 +1203,7 @@ export default function WhiteboardStage({
                     transition: 'padding-top 280ms cubic-bezier(0.22, 1, 0.36, 1)',
                   }}
                 >
+                  <DiagramFrame revision={drawKey}>
                   <svg
                     viewBox={viewBoxStr}
                     width="100%"
@@ -1314,54 +1325,8 @@ export default function WhiteboardStage({
                       )}
                     </AnimatePresence>
                   </svg>
+                  </DiagramFrame>
                 </div>
-
-                {/* 2b. Animated Addition Chip directly beneath the diagram */}
-                <AnimatePresence>
-                  {additionLabel && (
-                    <motion.div
-                      key={`addition-${additionLabel}-${diffVersion}`}
-                      initial={{ opacity: 0, y: 12, scale: 0.9 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: 8, scale: 0.92 }}
-                      transition={SPRING_UI}
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'center',
-                        maxWidth: 660,
-                        marginTop: -4,
-                      }}
-                    >
-                      <span
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 7,
-                          fontSize: '12.5px',
-                          fontWeight: 600,
-                          lineHeight: 1.35,
-                          color: additionColor,
-                          padding: '5px 14px',
-                          borderRadius: 999,
-                          border: `1.5px dashed ${additionColor}`,
-                          background: additionTint,
-                        }}
-                      >
-                        <span
-                          aria-hidden="true"
-                          style={{
-                            fontSize: '14px',
-                            fontWeight: 700,
-                            lineHeight: 1,
-                          }}
-                        >
-                          +
-                        </span>
-                        <span>{additionLabel}</span>
-                      </span>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
 
                 {/* 3. Word-for-word animated teacher narration directly below the diagram */}
                 {words.length > 0 && (
@@ -1412,6 +1377,21 @@ export default function WhiteboardStage({
                     </span>
                   </motion.div>
                 )}
+                {checkpoint?.history?.length > 0 && <section aria-label="Reasoning on the board" style={{ width: '100%', maxWidth: 720, textAlign: 'left', paddingTop: 32 }}>
+                  {checkpoint.history.map((turn, index) => <article key={index} style={{ padding: '24px 0', borderTop: '1px solid var(--hairline)' }}>
+                    <p className="t-caption">Reasoning step {index + 1}</p>
+                    <RichText text={turn.userTrace} />
+                    {turn.diagram && <DiagramFrame revision={turn.diagram}><svg viewBox={turn.diagram.viewBox || '0 0 840 280'} role="img"
+                      aria-label={`Drawing for reasoning step ${index + 1}`}
+                      style={{ width: '100%', display: 'block', marginTop: 16, overflow: 'visible', color: 'var(--label)' }}>
+                      {turn.diagram.svgMarkup && <g dangerouslySetInnerHTML={{ __html: sanitizeSvgMarkup(turn.diagram.svgMarkup) }} />}
+                      {(turn.diagram.elements || []).map((el, i) => renderDiagramElement(el, i))}
+                    </svg></DiagramFrame>}
+                    {!turn.diagram && <p className="t-caption">This earlier step was saved before drawing history was available.</p>}
+                    <div style={{ marginTop: 14 }}><RichText text={turn.feedback} /></div>
+                    {turn.followUpNudge && <p><RichText text={turn.followUpNudge} /></p>}
+                  </article>)}
+                </section>}
               </div>
             </motion.div>
           ) : (

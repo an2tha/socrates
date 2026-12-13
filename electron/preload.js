@@ -16,6 +16,8 @@ contextBridge.exposeInMainWorld('socratez', {
   checkSdk: () => ipcRenderer.invoke('socratez:check-sdk'),
   analyzeOnboarding: (payload) => ipcRenderer.invoke('socratez:onboarding-analyze', payload),
   completeOnboarding: () => ipcRenderer.invoke('socratez:complete-onboarding'),
+  probeTopic: (payload) => ipcRenderer.invoke('socratez:probe-topic', payload),
+  evaluateProbe: (payload) => ipcRenderer.invoke('socratez:evaluate-probe', payload),
   researchTopic: (payload) => ipcRenderer.invoke('socratez:research-topic', payload),
   reResearchTopic: (id) => ipcRenderer.invoke('socratez:re-research-topic', id),
   saveTopic: (topic) => ipcRenderer.invoke('socratez:save-topic', topic),
@@ -35,6 +37,12 @@ contextBridge.exposeInMainWorld('socratez', {
   resetVault: () => ipcRenderer.invoke('socratez:reset-vault'),
   whisperStatus: () => ipcRenderer.invoke('socratez:whisper-status'),
   whisperTranscribe: (payload) => ipcRenderer.invoke('socratez:whisper-transcribe', payload),
+  getPrompts: () => ipcRenderer.invoke('socratez:get-prompts'),
+  savePrompts: (overrides) => ipcRenderer.invoke('socratez:save-prompts', overrides),
+  resetPrompts: () => ipcRenderer.invoke('socratez:reset-prompts'),
+  getAuditLog: (opts) => ipcRenderer.invoke('socratez:get-audit-log', opts),
+  clearAuditLog: () => ipcRenderer.invoke('socratez:clear-audit-log'),
+  getDuePropositions: () => ipcRenderer.invoke('socratez:get-due-propositions'),
   openVault: () => ipcRenderer.invoke('socratez:open-vault'),
 
   onThemeUpdated: (cb) => {

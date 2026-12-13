@@ -1,5 +1,6 @@
 import { motion } from 'motion/react';
 import { Plus, CheckCircle, CaretRight, Chalkboard } from '@phosphor-icons/react';
+import DecayReviewBanner from './DecayReviewBanner';
 
 function getTopicProgress(topic) {
   const steps = topic?.steps || [];
@@ -15,6 +16,8 @@ function getTopicProgress(topic) {
 export default function DashboardView({
   topics = [],
   graph,
+  duePropositions = [],
+  onReviewProposition,
   onOpenTopic,
   onNewTopic,
   onContextMenuTopic,
@@ -161,6 +164,12 @@ export default function DashboardView({
           padding: '48px 32px 68px',
         }}
       >
+        {/* Memory Decay / Due Propositions */}
+        <DecayReviewBanner
+          duePropositions={duePropositions}
+          onReviewProposition={onReviewProposition}
+        />
+
         {/* Header */}
         <div
           style={{

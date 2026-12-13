@@ -4,7 +4,7 @@ const os = require('os');
 const path = require('path');
 
 function findBin(names) {
-  const dirs = ['/opt/homebrew/bin', '/usr/local/bin', path.join(os.homedir(), '.local', 'bin'), '/usr/bin'];
+  const dirs = [...(process.env.PATH || '').split(path.delimiter), '/opt/homebrew/bin', '/usr/local/bin', path.join(os.homedir(), '.local', 'bin'), '/usr/bin'];
   for (const name of names) {
     for (const dir of dirs) {
       const full = path.join(dir, name);
@@ -17,14 +17,12 @@ function findBin(names) {
 function findWhisperModel() {
   const candidates = [
     process.env.WHISPER_MODEL_PATH,
-    path.join(os.homedir(), '.cache', 'whisper', 'ggml-base.en.bin'),
-    path.join(os.homedir(), '.cache', 'whisper', 'ggml-tiny.en.bin'),
     path.join(os.homedir(), '.cache', 'whisper', 'ggml-base.bin'),
-    '/opt/homebrew/share/whisper-cpp/ggml-base.en.bin',
-    '/opt/homebrew/share/whisper-cpp/ggml-tiny.en.bin',
+    '/opt/homebrew/share/whisper-cpp/ggml-base.bin',
+    '/opt/homebrew/share/whisper-cpp/ggml-small.bin',
   ].filter(Boolean);
   for (const c of candidates) {
-    if (fs.existsSync(c)) return c;
+    if (!/\.en\.bin$/i.test(c) && fs.existsSync(c)) return c;
   }
   return null;
 }
@@ -53,27 +51,44 @@ function execCmd(bin, args, timeoutMs = 45000) {
   });
 }
 
+const WHISPER_LANG_MAP = {
+  en: { code: 'en', name: 'English' },
+  de: { code: 'de', name: 'German' },
+  es: { code: 'es', name: 'Spanish' },
+  fr: { code: 'fr', name: 'French' },
+};
+
+function resolveWhisperLanguage(language) {
+  const key = String(language || 'en').toLowerCase().slice(0, 2);
+  return WHISPER_LANG_MAP[key] || WHISPER_LANG_MAP.en;
+}
+
 class WhisperService {
-  getStatus() {
+  getStatus(language = 'en') {
     const ffmpeg = findBin(['ffmpeg']);
     const whisperCpp = findBin(['whisper-cli', 'whisper-cpp']);
     const pythonWhisper = findBin(['whisper']);
     const modelPath = findWhisperModel();
+    const lang = resolveWhisperLanguage(language);
 
     const available = Boolean(ffmpeg && ((whisperCpp && modelPath) || pythonWhisper));
     return {
       available,
       ffmpeg: Boolean(ffmpeg),
-      engine: whisperCpp ? 'whisper-cpp' : pythonWhisper ? 'openai-whisper' : null,
+      engine: whisperCpp && modelPath ? 'whisper-cpp' : pythonWhisper ? 'openai-whisper' : null,
       modelPath,
+      language: lang.code,
+      languageName: lang.name,
       installHint: available
         ? 'Local Whisper is ready.'
-        : 'Install local Whisper via Homebrew (`brew install whisper-cpp`) and download `ggml-base.en.bin` into `~/.cache/whisper/`, or install `openai-whisper` CLI.',
+        : 'Install local Whisper via Homebrew (`brew install whisper-cpp`) and download `ggml-base.bin` into `~/.cache/whisper/`, or install `openai-whisper` CLI.',
     };
   }
 
-  async transcribeAudioBuffer(base64Audio, mimeType = 'audio/webm') {
-    const status = this.getStatus();
+  async transcribeAudioBuffer(base64Audio, mimeType = 'audio/webm', context = '', language = 'en') {
+    const prompt = typeof context === 'string' ? context.slice(-600).trim() : '';
+    const lang = resolveWhisperLanguage(language);
+    const status = this.getStatus(lang.code);
     if (!status.available) {
       return {
         ok: false,
@@ -83,7 +98,7 @@ class WhisperService {
 
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'socratez-whisper-'));
     const ext = mimeType.includes('wav') ? 'wav' : mimeType.includes('mp4') ? 'm4a' : 'webm';
-    const inPath = path.join(tmpDir, `input.${ext}`);
+    const inPath = path.join(tmpDir, `recording.${ext}`);
     const wavPath = path.join(tmpDir, 'input.wav');
 
     try {
@@ -93,15 +108,16 @@ class WhisperService {
 
       if (status.engine === 'whisper-cpp') {
         const bin = findBin(['whisper-cli', 'whisper-cpp']);
-        const { stdout } = await execCmd(bin, ['-m', status.modelPath, '-f', wavPath, '--no-timestamps']);
-        return { ok: true, text: stdout.trim() };
+        await execCmd(bin, ['-m', status.modelPath, '-f', wavPath, '-l', lang.code, ...(prompt ? ['--prompt', prompt] : []), '-otxt', '-of', path.join(tmpDir, 'transcript')], 120000);
+        const text = fs.readFileSync(path.join(tmpDir, 'transcript.txt'), 'utf8').trim();
+        return { ok: Boolean(text), text, language: lang.code, error: text ? undefined : 'No speech detected. Try recording again.' };
       }
 
       const pyWhisper = findBin(['whisper']);
-      await execCmd(pyWhisper, [wavPath, '--model', 'base', '--output_format', 'txt', '--output_dir', tmpDir]);
+      await execCmd(pyWhisper, [wavPath, '--model', 'base', '--language', lang.name, ...(prompt ? ['--initial_prompt', prompt] : []), '--output_format', 'txt', '--output_dir', tmpDir]);
       const txtPath = path.join(tmpDir, 'input.txt');
       const text = fs.existsSync(txtPath) ? fs.readFileSync(txtPath, 'utf8').trim() : '';
-      return { ok: true, text };
+      return { ok: Boolean(text), text, language: lang.code, error: text ? undefined : 'No speech detected. Try recording again.' };
     } catch (err) {
       return { ok: false, error: err.message };
     } finally {
@@ -110,4 +126,4 @@ class WhisperService {
   }
 }
 
-module.exports = { WhisperService };
+module.exports = { WhisperService, resolveWhisperLanguage };

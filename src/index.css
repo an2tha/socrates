@@ -32,6 +32,8 @@
   --status-green: #248a3d;
   --status-green-bg: rgba(36, 138, 61, 0.10);
   --status-amber: #b25000;
+  --feedback-cyan: #0e7490;
+  --feedback-cyan-bg: rgba(6, 182, 212, 0.12);
   --status-amber-bg: rgba(255, 149, 0, 0.12);
   --status-red: #d70015;
   --status-red-bg: rgba(215, 0, 21, 0.10);
@@ -83,6 +85,8 @@
   --status-green: #30d158;
   --status-green-bg: rgba(48, 209, 88, 0.14);
   --status-amber: #ff9f0a;
+  --feedback-cyan: #67e8f9;
+  --feedback-cyan-bg: rgba(6, 182, 212, 0.14);
   --status-amber-bg: rgba(255, 159, 10, 0.14);
   --status-red: #ff453a;
   --status-red-bg: rgba(255, 69, 58, 0.15);
@@ -460,37 +464,66 @@ select:focus-visible,
 /* Native macOS Segmented Control */
 .segmented {
   display: inline-flex;
-  padding: 2px;
-  border-radius: 7px;
+  align-items: center;
+  padding: 3px;
+  border-radius: 999px;
   background: var(--bg-subtle);
-  gap: 1px;
+  border: 1px solid var(--separator);
+  gap: 2px;
 }
 
 .segmented button {
+  position: relative;
   border: none;
   background: transparent;
   color: var(--label-2);
   font: inherit;
-  font-size: 0.78rem;
+  font-size: 0.77rem;
   font-weight: 500;
-  padding: 4px 10px;
-  border-radius: 5px;
+  line-height: 1.2;
+  letter-spacing: -0.005em;
+  padding: 5px 12px;
+  border-radius: 999px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
-  transition: background-color 110ms ease, color 110ms ease, transform 90ms ease-out;
+  transition: color 140ms ease, transform 90ms ease-out;
+}
+
+.segmented button:hover:not(.active) {
+  color: var(--label);
 }
 
 .segmented button:active {
-  transform: scale(0.96);
+  transform: scale(0.97);
 }
 
 .segmented button.active {
   background: var(--bg-surface);
   color: var(--label);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
-  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+  font-weight: 560;
+}
+
+.segmented.segmented-sliding button.active {
+  background: transparent;
+  box-shadow: none;
+}
+
+.segmented-thumb {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: var(--bg-surface);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+  z-index: 0;
+}
+
+.segmented button > *:not(.segmented-thumb) {
+  position: relative;
+  z-index: 1;
 }
 
 /* Status dot */

@@ -73,6 +73,7 @@ class VaultService {
           {
             onboarded: false,
             appearance: 'system',
+            language: 'en',
             sdk: {
               provider: 'antigravity',
               model: 'gemini-4-neon-medium',
@@ -80,7 +81,8 @@ class VaultService {
             },
             whisper: {
               enabled: true,
-              model: 'base.en',
+              model: 'base',
+              language: 'de',
             },
             ruminationOnQuit: true,
             focusArea: '',
@@ -124,11 +126,13 @@ class VaultService {
 
   updateProfile(patch) {
     const current = this.getProfile();
+    const nextLanguage = patch.language ?? patch.whisper?.language ?? current.language ?? current.whisper?.language ?? 'en';
     const next = {
       ...current,
       ...patch,
+      language: nextLanguage,
       sdk: { ...current.sdk, ...(patch.sdk || {}) },
-      whisper: { ...current.whisper, ...(patch.whisper || {}) },
+      whisper: { ...current.whisper, ...(patch.whisper || {}), language: nextLanguage },
       metrics: { ...current.metrics, ...(patch.metrics || {}) },
       lastSession: { ...(current.lastSession || {}), ...(patch.lastSession || {}) },
     };

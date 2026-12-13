@@ -14,7 +14,7 @@ export default function MetaLearningModal({ onClose, onSubmit }) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onClose]);
 
-  function handleSubmit(e) {
+  function handleSubmit(e?: { preventDefault?: () => void }) {
     e?.preventDefault();
     const trimmed = text.trim();
     if (!trimmed) return;

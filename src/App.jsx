@@ -26,11 +26,13 @@ import TopicClassroom from './components/TopicClassroom';
 import KnowledgeGraphView from './components/KnowledgeGraphView';
 import RuminationView from './components/RuminationView';
 import NewTopicModal from './components/NewTopicModal';
+import TopicProbeModal from './components/TopicProbeModal';
 import SettingsModal from './components/SettingsModal';
 import MetaLearningModal from './components/MetaLearningModal';
 import RuminatingOverlay from './components/RuminatingOverlay';
 import FileDropOverlay from './components/FileDropOverlay';
 import { SPRING_POPOVER, SPRING_SHEET } from './lib/springs';
+import { I18nProvider, createTranslator } from './lib/i18n';
 
 const VALID_VIEWS = ['dashboard', 'classroom', 'graph', 'rumination'];
 
@@ -59,6 +61,10 @@ export default function App() {
   const [topics, setTopics] = useState([]);
   const [graph, setGraph] = useState({ nodes: [], edges: [] });
   const [rumination, setRumination] = useState(null);
+  const [duePropositions, setDuePropositions] = useState([]);
+  const [prompts, setPrompts] = useState(null);
+  const [auditEvents, setAuditEvents] = useState([]);
+  const [probeSession, setProbeSession] = useState(null);
   const [sdkStatus, setSdkStatus] = useState(null);
   const [whisperStatus, setWhisperStatus] = useState(null);
   const [isDark, setIsDark] = useState(false);
@@ -101,6 +107,9 @@ export default function App() {
       setTopics(loadedTopics);
       setGraph(data.graph || { nodes: [], edges: [] });
       setRumination(data.rumination);
+      setDuePropositions(data.duePropositions || []);
+      setPrompts(data.prompts || null);
+      setAuditEvents(data.auditEvents || []);
       setSdkStatus(data.sdkStatus);
       setWhisperStatus(data.whisperStatus);
       setIsDark(Boolean(data.shouldUseDarkColors));
@@ -283,6 +292,13 @@ export default function App() {
     const res = await window.socratez.updateProfile(patch);
     setProfile(res.profile);
     setIsDark(Boolean(res.shouldUseDarkColors));
+    if (patch.sdk?.provider) {
+      setSdkStatus(null);
+      setSdkStatus(await window.socratez.checkSdk());
+    }
+    if (patch.language || patch.whisper?.language) {
+      setWhisperStatus(await window.socratez.whisperStatus());
+    }
   }
 
   async function handleRecheckSdk() {
@@ -303,8 +319,9 @@ export default function App() {
     setProfile(updated);
   }
 
-  async function handleCreateTopic(payload) {
+  async function runTopicResearch(payload) {
     setNewTopicOpen(false);
+    setProbeSession(null);
     setResearchActivities([]);
     setResearchingTopic({ title: payload.title });
     try {
@@ -315,11 +332,65 @@ export default function App() {
       setView('classroom');
       setSidebarOpen(false);
       if (res.vectors) setRumination((prev) => ({ ...(prev || {}), vectors: res.vectors }));
+      if (res.auditEvents) setAuditEvents(res.auditEvents);
     } catch (err) {
       console.error('Research topic failed:', err);
     } finally {
       setResearchingTopic(null);
       setResearchActivities([]);
+    }
+  }
+
+  async function handleCreateTopic(payload) {
+    setNewTopicOpen(false);
+    setProbeSession({ payload, questions: [], loading: true, evaluating: false });
+    try {
+      const res = await window.socratez.probeTopic(payload);
+      const questions = Array.isArray(res?.questions) ? res.questions : [];
+      if (questions.length === 0) {
+        await runTopicResearch(payload);
+        return;
+      }
+      setProbeSession({ payload, questions, loading: false, evaluating: false });
+    } catch {
+      await runTopicResearch(payload);
+    }
+  }
+
+  async function handleSubmitProbeAnswers(answersMap) {
+    if (!probeSession) return;
+    setProbeSession((prev) => (prev ? { ...prev, evaluating: true } : null));
+    try {
+      const probeResult = await window.socratez.evaluateProbe({
+        title: probeSession.payload.title,
+        questions: probeSession.questions,
+        answers: answersMap,
+      });
+      await runTopicResearch({ ...probeSession.payload, probeResult });
+    } catch {
+      await runTopicResearch(probeSession.payload);
+    }
+  }
+
+  async function handleSavePrompts(overrides) {
+    const next = await window.socratez.savePrompts(overrides);
+    setPrompts(next);
+    setAuditEvents(await window.socratez.getAuditLog({ limit: 100 }));
+  }
+
+  async function handleResetPrompts() {
+    const next = await window.socratez.resetPrompts();
+    setPrompts(next);
+    setAuditEvents(await window.socratez.getAuditLog({ limit: 100 }));
+  }
+
+  async function handleRefreshAudit() {
+    setAuditEvents(await window.socratez.getAuditLog({ limit: 100 }));
+  }
+
+  function handleReviewProposition(prop) {
+    if (prop?.topicId) {
+      handleOpenTopic(prop.topicId);
     }
   }
 
@@ -332,6 +403,8 @@ export default function App() {
     const res = await window.socratez.evaluateCheckpoint(payload);
     setGraph(res.graph);
     setTopics(res.topics);
+    if (res.duePropositions) setDuePropositions(res.duePropositions);
+    if (res.auditEvents) setAuditEvents(res.auditEvents);
     return res;
   }
 
@@ -597,8 +670,11 @@ export default function App() {
     activeSteps.length > 0 &&
     activeSteps.every((s) => activeTopic?.checkpoints?.[s.id]?.verdict === 'strong');
 
+  const appLanguage = profile?.language || profile?.whisper?.language || 'en';
+  const t = createTranslator(appLanguage);
+
   return (
-    <>
+    <I18nProvider language={appLanguage}>
       <AnimatePresence>{showSplash && <StartupSplash />}</AnimatePresence>
       <AnimatePresence>{isDraggingFile && <FileDropOverlay />}</AnimatePresence>
 
@@ -633,7 +709,7 @@ export default function App() {
                       onClick={() => setView('dashboard')}
                     >
                       <House size={16} weight={view === 'dashboard' ? 'regular' : 'light'} />
-                      <span>Dashboard</span>
+                      <span>{t('common.dashboard')}</span>
                     </button>
                     <button
                       type="button"
@@ -641,7 +717,7 @@ export default function App() {
                       onClick={() => setView('classroom')}
                     >
                       <BookOpen size={16} weight={view === 'classroom' ? 'regular' : 'light'} />
-                      <span>Classroom</span>
+                      <span>{t('classroom.stage.explainer')}</span>
                     </button>
                     <button
                       type="button"
@@ -649,7 +725,7 @@ export default function App() {
                       onClick={() => setView('graph')}
                     >
                       <Compass size={16} weight={view === 'graph' ? 'regular' : 'light'} />
-                      <span>Graph</span>
+                      <span>{t('common.knowledgeGraph')}</span>
                       <span className="nav-meta">{graph.nodes?.length || 0}</span>
                     </button>
                     <button
@@ -658,7 +734,7 @@ export default function App() {
                       onClick={() => setView('rumination')}
                     >
                       <Brain size={16} weight={view === 'rumination' ? 'regular' : 'light'} />
-                      <span>Memory</span>
+                      <span>{t('common.rumination')}</span>
                     </button>
                   </div>
 
@@ -683,7 +759,7 @@ export default function App() {
                           ) : (
                             <CaretRight size={12} weight="light" />
                           )}
-                          <span>Archived ({archivedTopics.length})</span>
+                          <span>{t('sidebar.archived')} ({archivedTopics.length})</span>
                         </button>
                         {showArchived && (
                           <div style={{ marginTop: 2 }}>
@@ -697,7 +773,7 @@ export default function App() {
                   <div className="sidebar-footer">
                     <button type="button" className="nav-item" onClick={() => setSettingsOpen(true)}>
                       <GearSix size={16} weight="light" />
-                      <span>Settings</span>
+                      <span>{t('common.settings')}</span>
                     </button>
                   </div>
                 </div>
@@ -781,7 +857,7 @@ export default function App() {
               <div className="toolbar-right">
                 <span
                   className={`status-dot ${sdkStatus?.connected ? 'green' : 'amber'}`}
-                  title={sdkStatus?.connected ? 'Antigravity connected' : 'Antigravity offline'}
+                  title={`${profile?.sdk?.provider === 'codex' ? 'Codex' : 'Antigravity'} ${sdkStatus?.connected ? 'connected' : 'offline'}`}
                 />
                 {profile?.onboarded && (
                   <>
@@ -848,6 +924,8 @@ export default function App() {
                       <DashboardView
                         topics={topics}
                         graph={graph}
+                        duePropositions={duePropositions}
+                        onReviewProposition={handleReviewProposition}
                         onOpenTopic={handleOpenTopic}
                         onNewTopic={() => setNewTopicOpen(true)}
                         onContextMenuTopic={handleTopicContextMenu}
@@ -932,6 +1010,11 @@ export default function App() {
                       <RuminationView
                         profile={profile}
                         rumination={rumination}
+                        prompts={prompts}
+                        onSavePrompts={handleSavePrompts}
+                        onResetPrompts={handleResetPrompts}
+                        auditEvents={auditEvents}
+                        onRefreshAudit={handleRefreshAudit}
                         onSaveMarkdown={handleSaveRuminationMarkdown}
                         onRunRumination={handleRunRumination}
                         onSearchVectors={(q) => window.socratez.searchVectors(q)}
@@ -955,6 +1038,21 @@ export default function App() {
             onRemoveAttachment={handleRemoveAttachment}
             onClose={() => setNewTopicOpen(false)}
             onCreate={handleCreateTopic}
+          />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {probeSession && (
+          <TopicProbeModal
+            topicTitle={probeSession.payload?.title}
+            scope={probeSession.payload?.scope}
+            questions={probeSession.questions}
+            loading={probeSession.loading}
+            evaluating={probeSession.evaluating}
+            onSubmitAnswers={handleSubmitProbeAnswers}
+            onSkip={() => runTopicResearch(probeSession.payload)}
+            onClose={() => setProbeSession(null)}
           />
         )}
       </AnimatePresence>
@@ -1225,6 +1323,6 @@ export default function App() {
           </motion.div>
         )}
       </AnimatePresence>
-    </>
+    </I18nProvider>
   );
 }

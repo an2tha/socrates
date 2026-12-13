@@ -1,3 +1,4 @@
+import { appendDictation } from '../lib/dictation';
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
@@ -185,12 +186,16 @@ export default function OnboardingFlow({
               >
                 <Cpu size={16} weight="light" style={{ flexShrink: 0, color: 'var(--label-2)' }} />
                 <span className={`status-dot ${sdkStatus?.connected ? 'green' : 'amber'}`} />
+                <select className="select" aria-label="Agent provider" value={profile?.sdk?.provider || 'antigravity'}
+                  onChange={(e) => onProfileUpdate({ sdk: { provider: e.target.value, model: e.target.value === 'codex' ? '' : 'gemini-4-neon-medium' } })}>
+                  <option value="antigravity">Antigravity</option><option value="codex">Codex SDK</option>
+                </select>
                 <select
                   className="select"
                   style={{ border: 'none', background: 'transparent', padding: '4px 6px', flex: 1 }}
-                  value={profile?.sdk?.model || 'gemini-4-neon-medium'}
+                  value={profile?.sdk?.model ?? (profile?.sdk?.provider === 'codex' ? '' : 'gemini-4-neon-medium')}
                   onChange={(e) => onProfileUpdate({ sdk: { model: e.target.value } })}
-                  aria-label="Antigravity model"
+                  aria-label="Agent model"
                 >
                   {(sdkStatus?.models || [{ id: 'gemini-4-neon-medium', label: 'Gemini 4 Neon (Medium)' }]).map((m) => (
                     <option key={m.id} value={m.id}>
@@ -202,7 +207,7 @@ export default function OnboardingFlow({
                   type="button"
                   className="btn btn-ghost btn-icon"
                   onClick={onRecheckSdk}
-                  aria-label="Check Antigravity connection"
+                  aria-label="Check agent connection"
                   title="Check connection"
                 >
                   <ArrowsClockwise size={15} weight="light" />
@@ -267,9 +272,10 @@ export default function OnboardingFlow({
                 />
                 <div style={{ position: 'absolute', right: 12, bottom: 12 }}>
                   <VoiceMicButton
+                                  existingText={rawReasoning}
                     whisperStatus={whisperStatus}
                     disabled={analyzing}
-                    onTranscript={(text) => setRawReasoning((prev) => (prev ? `${prev} ${text}` : text))}
+                    onTranscript={(text) => setRawReasoning((prev) => appendDictation(prev, text))}
                   />
                 </div>
               </div>
