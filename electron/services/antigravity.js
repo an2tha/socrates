@@ -780,6 +780,11 @@ CRITICAL SUBJECT-MATTER & SCOPE RULES:
 - If the learner attached PDFs, slides, notes, or question lists, inspect them first (via file tools or sandboxed commands) to extract the real scope, subtopics, and terminology of the course.
 - Treat attached example questions or past exams as calibration for style, rigor, and scope—NEVER bind or narrow the curriculum to only those 1–2 question lists. Build broad, generally applicable domain mastery with rich extra context, underlying mechanisms, and adjacent edge cases so the learner can handle ANY unseen question on "${title}".
 
+THOUGHT-PROCESS CHECK RULE:
+- NOT every chunk should test the learner! Only set "requiresCheck": true on ~35–50% of chunks where genuine multi-step causal reasoning, deduction, counterfactual prediction, or experimental/pedigree analysis (AFB II–III) is required.
+- For pure notation, symbols, vocabulary, definitions, or simple setup facts (AFB I, e.g., "what does a filled circle mean in a pedigree?", "what temperature is denaturation?"), set "requiresCheck": false and "checkpointPrompt": "".
+- STRICTLY FORBIDDEN on requiresCheck: true: trivial single-fact recall or simple reproduction questions.
+
 For EVERY step, design a UNIQUE, topic-specific custom whiteboard "diagram" tailored to the actual subject matter (e.g., cycles, feedback loops, branching trees, paired comparisons, molecular/structural schematics, curves/axes, or multi-step processes).
 STRICTLY FORBIDDEN: Do NOT use a generic 3-box "Start -> Mechanism -> Outcome" template or repeat the same layout across steps.
 
@@ -807,8 +812,9 @@ Return a JSON object with:
       "id": "step-1",
       "title": "Short step title",
       "explanation": "ONE single atomic idea in 1 crisp, conversational sentence (max ~25 words)—like a great teacher speaking at a whiteboard, NOT a textbook paragraph.",
-      "checkpointPrompt": "ONE surgical, direct check question testing that single atomic idea before moving on.",
-      "expectedTrace": "The key reasoning step the learner should surface",
+      "requiresCheck": true,
+      "checkpointPrompt": "When requiresCheck is true: ONE surgical AFB II–III reasoning/deduction question (NOT trivial recall). When requiresCheck is false: \"\"",
+      "expectedTrace": "The key reasoning step the learner should surface (or empty string if requiresCheck is false)",
       "visualConceptA": "Short label A",
       "visualConceptB": "Short label B",
       "visualGap": "Common misconception",
@@ -833,7 +839,7 @@ Return a JSON object with:
     { "source": "slug1", "target": "slug2", "weight": 0.35, "relation": "connects" }
   ]
 }
-Generate 18 to 24 ultra-tiny, atomic bite-sized chunks ("steps") covering the topic thoroughly from foundations to nuance and edge cases. Each chunk must teach ONE single atomic idea in 1 crisp sentence (max ~25 words) with ONE surgical check question and a distinct, topic-specific diagram (using custom svgMarkup wherever a real domain illustration clarifies the concept).`;
+Generate 18 to 24 ultra-tiny, atomic bite-sized chunks ("steps") covering the topic thoroughly from foundations to nuance and edge cases. Each chunk must teach ONE single atomic idea in 1 crisp sentence (max ~25 words) with a distinct, topic-specific diagram (using custom svgMarkup wherever a real domain illustration clarifies the concept), setting "requiresCheck": true ONLY on the ~35–50% of chunks that require genuine multi-step reasoning (AFB II–III) and "requiresCheck": false (with "checkpointPrompt": "") on pure definitions, notation, or setup facts.`;
 
     try {
       const data = await this.promptJsonStream({
@@ -850,6 +856,7 @@ Generate 18 to 24 ultra-tiny, atomic bite-sized chunks ("steps") covering the to
       const steps = (data.steps || []).map((s, idx) => ({
         ...s,
         id: s.id || `step-${idx + 1}`,
+        requiresCheck: s.requiresCheck === false ? false : Boolean(s.checkpointPrompt && String(s.checkpointPrompt).trim()),
         diagram:
           s.diagram && (Array.isArray(s.diagram.elements) || (typeof s.diagram.svgMarkup === 'string' && s.diagram.svgMarkup.trim()))
             ? {

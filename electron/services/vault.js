@@ -85,6 +85,10 @@ class VaultService {
             ruminationOnQuit: true,
             focusArea: '',
             defaultExamFormat: '',
+            lastSession: {
+              view: 'dashboard',
+              activeTopicId: null,
+            },
             metrics: {
               sessionsCompleted: 0,
               averageRubricScore: null,
@@ -126,6 +130,7 @@ class VaultService {
       sdk: { ...current.sdk, ...(patch.sdk || {}) },
       whisper: { ...current.whisper, ...(patch.whisper || {}) },
       metrics: { ...current.metrics, ...(patch.metrics || {}) },
+      lastSession: { ...(current.lastSession || {}), ...(patch.lastSession || {}) },
     };
     fs.writeFileSync(path.join(this.vaultDir, 'profile.json'), JSON.stringify(next, null, 2), 'utf8');
     return next;

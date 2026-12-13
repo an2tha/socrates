@@ -45,6 +45,10 @@ const PHASE_VARIANTS = {
   }),
 };
 
+function isInfoChunk(step) {
+  return Boolean(step && (step.requiresCheck === false || !step.checkpointPrompt?.trim()));
+}
+
 function computeMastery(topic) {
   const steps = topic?.steps || [];
   const isStepMastered = (stepId) => topic?.checkpoints?.[stepId]?.verdict === 'strong';
@@ -135,6 +139,7 @@ export default function TopicClassroom({
   const safeStepIdx = Math.max(0, Math.min(stepIdx, highestUnlockedIndex));
   const currentStep = steps[safeStepIdx] || steps[0];
   const savedCheckpoint = currentStep ? topic?.checkpoints?.[currentStep.id] : null;
+  const currentIsInfo = isInfoChunk(currentStep);
   const currentMastered = currentStep ? isStepMastered(currentStep.id) : false;
   const currentRemedialInfo = currentStep ? remedialTargets[currentStep.id] : null;
   const currentRemedialCount =
@@ -184,6 +189,7 @@ export default function TopicClassroom({
 
   function handlePillMouseEnter() {
     if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
+    if (currentIsInfo && !isExpanded) return;
     if ((currentMastered || hasRemedialDive) && !isExpanded) {
       // Short intent delay when mastered or diving deeper so a quick click pans cleanly
       hoverTimerRef.current = setTimeout(() => {
@@ -230,6 +236,40 @@ export default function TopicClassroom({
       return;
     }
     goToStep(safeStepIdx + 1);
+  }
+
+  function handleContinueInfoChunk() {
+    if (!currentStep) return;
+    collapsePill();
+    const nextCheckpoints = currentMastered
+      ? topic.checkpoints || {}
+      : {
+          ...(topic.checkpoints || {}),
+          [currentStep.id]: {
+            verdict: 'strong',
+            autoCleared: true,
+            updatedAt: new Date().toISOString(),
+          },
+        };
+    if (isLastStep) {
+      onSaveTopic({
+        ...topic,
+        currentStepIndex: safeStepIdx,
+        checkpoints: nextCheckpoints,
+      });
+      setDirection(1);
+      setPhase('post');
+      return;
+    }
+    const nextIdx = Math.min(safeStepIdx + 1, steps.length - 1);
+    setPanelMode('prove');
+    setDirection(1);
+    setStepIdx(nextIdx);
+    onSaveTopic({
+      ...topic,
+      currentStepIndex: nextIdx,
+      checkpoints: nextCheckpoints,
+    });
   }
 
   function handleReviewBoard() {
@@ -647,7 +687,49 @@ export default function TopicClassroom({
                       animate={{ opacity: 1 }}
                       transition={{ duration: 0.16 }}
                     >
-                      {currentMastered ? (
+                      {currentIsInfo ? (
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                          <button
+                            type="button"
+                            className="btn btn-primary"
+                            onClick={handleContinueInfoChunk}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 7,
+                              fontSize: '0.84rem',
+                              fontWeight: 600,
+                              padding: '6px 14px',
+                              borderRadius: 999,
+                              minHeight: 32,
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            <span>{isLastStep ? 'Finish' : 'Continue'}</span>
+                            <ArrowRight size={14} weight="light" />
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-icon"
+                            onClick={() => {
+                              setPanelMode('ask');
+                              setPillPinned(true);
+                            }}
+                            title="Ask about this board"
+                            aria-label="Ask about this board"
+                            style={{
+                              width: 32,
+                              height: 32,
+                              minWidth: 32,
+                              minHeight: 32,
+                              padding: 0,
+                              borderRadius: 999,
+                            }}
+                          >
+                            <ChatCircleText size={15} weight="light" />
+                          </button>
+                        </div>
+                      ) : currentMastered ? (
                         <button
                           type="button"
                           onClick={handleAdvance}
@@ -751,34 +833,51 @@ export default function TopicClassroom({
                           gap: 8,
                         }}
                       >
-                        <div className="segmented" role="tablist" aria-label="Whiteboard actions">
-                          <button
-                            type="button"
-                            role="tab"
-                            aria-selected={panelMode === 'prove'}
-                            className={panelMode === 'prove' ? 'active' : ''}
-                            onClick={() => {
-                              setPanelMode('prove');
-                              setPillPinned(true);
+                        {currentIsInfo ? (
+                          <div
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 6,
+                              fontSize: '0.8rem',
+                              fontWeight: 600,
+                              color: 'var(--label)',
+                              paddingLeft: 2,
                             }}
                           >
-                            <PenNib size={13} weight="light" />
-                            <span>Prove it</span>
-                          </button>
-                          <button
-                            type="button"
-                            role="tab"
-                            aria-selected={panelMode === 'ask'}
-                            className={panelMode === 'ask' ? 'active' : ''}
-                            onClick={() => {
-                              setPanelMode('ask');
-                              setPillPinned(true);
-                            }}
-                          >
-                            <ChatCircleText size={13} weight="light" />
+                            <ChatCircleText size={14} weight="light" />
                             <span>Ask</span>
-                          </button>
-                        </div>
+                          </div>
+                        ) : (
+                          <div className="segmented" role="tablist" aria-label="Whiteboard actions">
+                            <button
+                              type="button"
+                              role="tab"
+                              aria-selected={panelMode === 'prove'}
+                              className={panelMode === 'prove' ? 'active' : ''}
+                              onClick={() => {
+                                setPanelMode('prove');
+                                setPillPinned(true);
+                              }}
+                            >
+                              <PenNib size={13} weight="light" />
+                              <span>Prove it</span>
+                            </button>
+                            <button
+                              type="button"
+                              role="tab"
+                              aria-selected={panelMode === 'ask'}
+                              className={panelMode === 'ask' ? 'active' : ''}
+                              onClick={() => {
+                                setPanelMode('ask');
+                                setPillPinned(true);
+                              }}
+                            >
+                              <ChatCircleText size={13} weight="light" />
+                              <span>Ask</span>
+                            </button>
+                          </div>
+                        )}
 
                         <button
                           type="button"
@@ -799,7 +898,7 @@ export default function TopicClassroom({
                         </button>
                       </div>
 
-                      {panelMode === 'prove' ? (
+                      {panelMode === 'prove' && !currentIsInfo ? (
                         <form
                           onSubmit={handleCheckReasoning}
                           style={{

@@ -31,6 +31,8 @@ import RuminatingOverlay from './components/RuminatingOverlay';
 import FileDropOverlay from './components/FileDropOverlay';
 import { SPRING_POPOVER, SPRING_SHEET } from './lib/springs';
 
+const VALID_VIEWS = ['dashboard', 'classroom', 'graph', 'rumination'];
+
 const VIEW_SPRING = {
   type: 'spring',
   bounce: 0,
@@ -101,9 +103,26 @@ export default function App() {
       setWhisperStatus(data.whisperStatus);
       setIsDark(Boolean(data.shouldUseDarkColors));
       const firstActive = loadedTopics.find((t) => !t.archived) || loadedTopics[0];
-      if (firstActive) {
+      if (data.profile?.onboarded) {
+        const lastSession = data.profile?.lastSession;
+        const restoredTopic =
+          lastSession?.activeTopicId &&
+          loadedTopics.find((t) => t.id === lastSession.activeTopicId);
+        const targetTopic = restoredTopic || firstActive;
+        if (targetTopic) {
+          setActiveTopicId(targetTopic.id);
+        }
+        const restoredView = VALID_VIEWS.includes(lastSession?.view)
+          ? lastSession.view
+          : 'classroom';
+        if (VALID_VIEWS.includes(lastSession?.view)) {
+          setView(lastSession.view);
+        }
+        if (restoredView === 'classroom' && targetTopic) {
+          setSidebarOpen(false);
+        }
+      } else if (firstActive) {
         setActiveTopicId(firstActive.id);
-        if (data.profile?.onboarded) setSidebarOpen(false);
       }
       setBootReady(true);
     }
@@ -187,6 +206,13 @@ export default function App() {
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
   }, [isDark]);
+
+  useEffect(() => {
+    if (!bootReady || !profile?.onboarded) return;
+    window.socratez
+      .updateProfile({ lastSession: { view, activeTopicId } })
+      .catch(() => {});
+  }, [bootReady, profile?.onboarded, view, activeTopicId]);
 
   useEffect(() => {
     if (!contextMenu) return;
