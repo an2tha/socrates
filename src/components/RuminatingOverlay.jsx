@@ -58,22 +58,132 @@ export default function RuminatingOverlay({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      transition={{ duration: 0.2 }}
+      transition={{ duration: 0.24 }}
       style={{
         position: 'fixed',
         inset: 0,
         zIndex: 110,
         background: 'var(--glass-toolbar)',
-        backdropFilter: 'blur(18px)',
-        WebkitBackdropFilter: 'blur(18px)',
+        backdropFilter: 'blur(22px) saturate(140%)',
+        WebkitBackdropFilter: 'blur(22px) saturate(140%)',
         display: 'grid',
         placeItems: 'center',
         userSelect: 'none',
         padding: 24,
+        overflow: 'hidden',
       }}
     >
+      {/* Slowly drifting architectural whiteboard grid */}
+      <motion.div
+        aria-hidden="true"
+        className="whiteboard-grid"
+        animate={{ backgroundPosition: ['0px 0px', '48px 48px'] }}
+        transition={{ repeat: Infinity, duration: 9, ease: 'linear' }}
+        style={{
+          position: 'absolute',
+          inset: -48,
+          opacity: 0.55,
+          pointerEvents: 'none',
+        }}
+      />
+
+      {/* Soft drifting daylight washes */}
+      <motion.div
+        aria-hidden="true"
+        animate={{
+          x: ['-6%', '8%', '-4%', '-6%'],
+          y: ['-4%', '6%', '3%', '-4%'],
+          scale: [1, 1.12, 0.96, 1],
+        }}
+        transition={{ repeat: Infinity, duration: 14, ease: 'easeInOut' }}
+        style={{
+          position: 'absolute',
+          width: 520,
+          height: 520,
+          borderRadius: '50%',
+          background: 'radial-gradient(circle, rgba(0, 122, 255, 0.11) 0%, transparent 68%)',
+          filter: 'blur(36px)',
+          top: '12%',
+          left: '18%',
+          pointerEvents: 'none',
+        }}
+      />
+      <motion.div
+        aria-hidden="true"
+        animate={{
+          x: ['6%', '-7%', '5%', '6%'],
+          y: ['5%', '-5%', '-2%', '5%'],
+          scale: [1, 0.94, 1.1, 1],
+        }}
+        transition={{ repeat: Infinity, duration: 16, ease: 'easeInOut' }}
+        style={{
+          position: 'absolute',
+          width: 480,
+          height: 480,
+          borderRadius: '50%',
+          background: 'radial-gradient(circle, rgba(245, 158, 11, 0.09) 0%, transparent 68%)',
+          filter: 'blur(40px)',
+          bottom: '10%',
+          right: '16%',
+          pointerEvents: 'none',
+        }}
+      />
+
+      {/* Faint ambient whiteboard sketch strokes drawing in the background */}
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 1200 720"
+        preserveAspectRatio="xMidYMid slice"
+        style={{
+          position: 'absolute',
+          inset: 0,
+          width: '100%',
+          height: '100%',
+          pointerEvents: 'none',
+          opacity: 0.22,
+        }}
+      >
+        <motion.path
+          d="M 140 520 Q 340 240 600 350 T 1060 220"
+          fill="none"
+          stroke="var(--label-3)"
+          strokeWidth="1.5"
+          strokeDasharray="6 7"
+          initial={{ pathLength: 0, opacity: 0 }}
+          animate={{ pathLength: [0, 1, 1, 0], opacity: [0, 0.85, 0.85, 0] }}
+          transition={{ repeat: Infinity, duration: 8, ease: 'easeInOut' }}
+        />
+        <motion.circle
+          cx="260"
+          cy="210"
+          r="54"
+          fill="none"
+          stroke="var(--accent)"
+          strokeWidth="1.2"
+          initial={{ pathLength: 0, opacity: 0 }}
+          animate={{ pathLength: [0, 1, 1, 0], opacity: [0, 0.55, 0.55, 0] }}
+          transition={{ repeat: Infinity, duration: 7.2, delay: 1.2, ease: 'easeInOut' }}
+        />
+        <motion.rect
+          x="860"
+          y="430"
+          width="150"
+          height="74"
+          rx="16"
+          fill="none"
+          stroke="var(--label-3)"
+          strokeWidth="1.2"
+          initial={{ pathLength: 0, opacity: 0 }}
+          animate={{ pathLength: [0, 1, 1, 0], opacity: [0, 0.6, 0.6, 0] }}
+          transition={{ repeat: Infinity, duration: 8.6, delay: 2.1, ease: 'easeInOut' }}
+        />
+      </svg>
+
+      {/* Foreground wave + subtitle + live activity feed */}
       <div
         style={{
+          position: 'relative',
+          zIndex: 2,
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
@@ -86,9 +196,9 @@ export default function RuminatingOverlay({
             display: 'inline-flex',
             alignItems: 'baseline',
             fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', sans-serif",
-            fontSize: '1.5rem',
+            fontSize: '1.65rem',
             fontWeight: 600,
-            letterSpacing: '-0.02em',
+            letterSpacing: '-0.025em',
             color: 'var(--label)',
           }}
         >
@@ -108,23 +218,25 @@ export default function RuminatingOverlay({
             </motion.span>
           ))}
         </div>
+
         {subtitle && (
           <motion.div
             initial={{ opacity: 0, y: 4 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.28, delay: 0.08 }}
             style={{
-              fontSize: '0.88rem',
-              fontWeight: 450,
+              fontSize: '0.9rem',
+              fontWeight: 500,
               letterSpacing: '-0.008em',
               color: 'var(--label-2)',
-              maxWidth: 420,
+              maxWidth: 440,
               lineHeight: 1.4,
             }}
           >
             {subtitle}
           </motion.div>
         )}
+
         {recentActivities.length > 0 && (
           <div
             style={{
@@ -132,7 +244,7 @@ export default function RuminatingOverlay({
               flexDirection: 'column',
               alignItems: 'center',
               gap: 6,
-              marginTop: 10,
+              marginTop: 12,
               width: '100%',
               maxWidth: 440,
             }}
@@ -152,10 +264,13 @@ export default function RuminatingOverlay({
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: 8,
-                      padding: '5px 12px',
+                      padding: '6px 13px',
                       borderRadius: 999,
-                      background: 'var(--bg-surface)',
+                      background: 'var(--glass-popover)',
+                      backdropFilter: 'blur(12px)',
+                      WebkitBackdropFilter: 'blur(12px)',
                       border: '1px solid var(--hairline)',
+                      boxShadow: '0 2px 10px rgba(0, 0, 0, 0.04)',
                       fontSize: '0.78rem',
                       color: 'var(--label-2)',
                       maxWidth: 420,
@@ -188,7 +303,7 @@ export default function RuminatingOverlay({
                       <Check
                         size={12}
                         weight="light"
-                        style={{ flexShrink: 0, color: 'var(--label-3)' }}
+                        style={{ flexShrink: 0, color: 'var(--status-green)' }}
                       />
                     )}
                     {a.state === 'ACTIVE' && (
