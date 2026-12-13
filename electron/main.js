@@ -258,6 +258,80 @@ function registerIpc() {
     return { topic, topics: vault.listTopics(), graph, vectors: vault.vectorStore.list(30) };
   });
 
+  ipcMain.handle('socratez:re-research-topic', async (_e, id) => {
+    const existing = vault.getTopic(id);
+    if (!existing) throw new Error('Topic not found');
+
+    const profile = vault.getProfile();
+    const rum = vault.getRuminationFiles();
+
+    // Prune previous graph nodes/edges and vectors for this topic before re-researching
+    const prevGraph = vault.getGraph();
+    const keptNodes = (prevGraph.nodes || []).filter((n) => n.topicId !== id);
+    const keptIds = new Set(keptNodes.map((n) => n.id));
+    const keptEdges = (prevGraph.edges || []).filter((e) => keptIds.has(e.source) && keptIds.has(e.target));
+    vault.saveGraph({ nodes: keptNodes, edges: keptEdges });
+    vault.vectorStore.entries = (vault.vectorStore.entries || []).filter((e) => e.topicId !== id);
+    vault.vectorStore.save();
+
+    const related = vault.vectorStore.query(`${existing.title} ${existing.scope || ''} ${existing.rubric || ''}`, 3);
+    const memoryContext = related.map((r) => `- ${r.title}: ${r.gist}`).join('\n');
+
+    const res = await antigravity.researchTopic({
+      title: existing.title,
+      scope: existing.scope || '',
+      examFormat: existing.examFormat || '',
+      rubric: existing.rubric || '',
+      attachments: existing.attachments || [],
+      attachmentsDir: vault.attachmentsDir,
+      memoryContext,
+      model: profile.sdk?.model,
+      effort: profile.sdk?.effort,
+      agentInstructions: rum.agentInstructions,
+      onActivity: (activity) => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('socratez:research-activity', activity);
+        }
+      },
+    });
+
+    const topic = vault.saveTopic({
+      id: existing.id,
+      createdAt: existing.createdAt,
+      archived: Boolean(existing.archived),
+      title: existing.title,
+      scope: existing.scope || '',
+      examFormat: existing.examFormat || '',
+      rubric: existing.rubric || '',
+      attachments: existing.attachments || [],
+      overview: res.overview,
+      steps: res.steps,
+      briefMarkdown: res.briefMarkdown,
+      practicePrompt: res.practicePrompt,
+      source: res.source,
+      currentStepIndex: 0,
+      checkpoints: {},
+      rawPracticeTrace: '',
+      shapedDraft: '',
+      judgement: null,
+    });
+
+    const graph = vault.mergeGraphDelta({
+      nodes: (res.nodes || []).map((n) => ({ ...n, topicId: topic.id })),
+      edges: res.edges || [],
+    });
+
+    vault.vectorStore.upsert({
+      kind: 'topic_research',
+      topicId: topic.id,
+      title: topic.title,
+      gist: topic.overview,
+      tags: [topic.title, topic.examFormat].filter(Boolean),
+    });
+
+    return { topic, topics: vault.listTopics(), graph, vectors: vault.vectorStore.list(30) };
+  });
+
   ipcMain.handle('socratez:save-topic', (_e, topic) => {
     const saved = vault.saveTopic(topic);
     return { topic: saved, topics: vault.listTopics() };

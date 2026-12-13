@@ -17,6 +17,7 @@ import {
   CaretRight,
   CaretDown,
   X,
+  ArrowsClockwise,
 } from '@phosphor-icons/react';
 import StartupSplash from './components/StartupSplash';
 import OnboardingFlow from './components/OnboardingFlow';
@@ -81,6 +82,7 @@ export default function App() {
   const [editRubric, setEditRubric] = useState('');
   const [editSaving, setEditSaving] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
+  const [confirmReResearchTopic, setConfirmReResearchTopic] = useState(null);
   const contextMenuRef = useRef(null);
   const renameCancelRef = useRef(false);
 
@@ -487,6 +489,29 @@ export default function App() {
     }
   }
 
+  async function handleConfirmReResearch() {
+    const topic = confirmReResearchTopic;
+    if (!topic) return;
+    setConfirmReResearchTopic(null);
+    setContextMenu(null);
+    setResearchActivities([]);
+    setResearchingTopic({ title: topic.title });
+    try {
+      const res = await window.socratez.reResearchTopic(topic.id);
+      setTopics(res.topics);
+      setGraph(res.graph);
+      setActiveTopicId(res.topic.id);
+      setView('classroom');
+      setSidebarOpen(false);
+      if (res.vectors) setRumination((prev) => ({ ...(prev || {}), vectors: res.vectors }));
+    } catch (err) {
+      console.error('Re-research topic failed:', err);
+    } finally {
+      setResearchingTopic(null);
+      setResearchActivities([]);
+    }
+  }
+
   async function handleDeleteTopic(topic) {
     setContextMenu(null);
     if (renamingId === topic.id) setRenamingId(null);
@@ -512,7 +537,12 @@ export default function App() {
   const archivedTopics = topics.filter((t) => t.archived);
   const activeTopic =
     topics.find((t) => t.id === activeTopicId) || activeTopics[0] || topics[0] || null;
-  const anySheetOpen = newTopicOpen || settingsOpen || metaLearningOpen || Boolean(editingTopic);
+  const anySheetOpen =
+    newTopicOpen ||
+    settingsOpen ||
+    metaLearningOpen ||
+    Boolean(editingTopic) ||
+    Boolean(confirmReResearchTopic);
 
   function renderSidebarTopic(t) {
     if (renamingId === t.id) {
@@ -755,6 +785,17 @@ export default function App() {
                 />
                 {profile?.onboarded && (
                   <>
+                    {view === 'classroom' && activeTopic && (
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-icon"
+                        onClick={() => setConfirmReResearchTopic(activeTopic)}
+                        title="Re-research topic (replaces chunks & progress)"
+                        aria-label="Re-research topic"
+                      >
+                        <ArrowsClockwise size={15} weight="light" />
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="btn btn-ghost"
@@ -1005,6 +1046,20 @@ export default function App() {
               <Archive size={15} weight="light" />
               <span>{contextMenu.topic.archived ? 'Unarchive' : 'Archive'}</span>
             </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="nav-item"
+              onClick={() => {
+                const t = contextMenu.topic;
+                setContextMenu(null);
+                setConfirmReResearchTopic(t);
+              }}
+              style={{ color: 'var(--status-red)' }}
+            >
+              <ArrowsClockwise size={15} weight="light" />
+              <span>Re-research…</span>
+            </button>
             <div style={{ height: 1, background: 'var(--hairline)', margin: '4px 6px' }} />
             <button
               type="button"
@@ -1016,6 +1071,67 @@ export default function App() {
               <Trash size={15} weight="light" />
               <span>Delete</span>
             </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Destructive Re-Research Confirmation Sheet */}
+      <AnimatePresence>
+        {confirmReResearchTopic && (
+          <motion.div
+            className="sheet-scrim"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setConfirmReResearchTopic(null)}
+          >
+            <motion.div
+              className="sheet-panel"
+              initial={{ opacity: 0, y: 18, rotateX: 6, scale: 0.97 }}
+              animate={{ opacity: 1, y: 0, rotateX: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 12, scale: 0.97 }}
+              transition={SPRING_SHEET}
+              onClick={(e) => e.stopPropagation()}
+              style={{ display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 420 }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                <span className="t-title">Re-research “{confirmReResearchTopic.title}”?</span>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-icon"
+                  onClick={() => setConfirmReResearchTopic(null)}
+                  aria-label="Close"
+                >
+                  <X size={16} weight="light" />
+                </button>
+              </div>
+              <p className="t-body" style={{ color: 'var(--label-2)' }}>
+                This will discard all current chunks and mastery progress for this topic and run a fresh research pass using the original scope, rubric, and attached materials.
+              </p>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => setConfirmReResearchTopic(null)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={handleConfirmReResearch}
+                  style={{
+                    background: 'var(--status-red)',
+                    color: '#ffffff',
+                    borderColor: 'transparent',
+                    fontWeight: 500,
+                  }}
+                >
+                  <ArrowsClockwise size={14} weight="light" />
+                  <span>Re-research</span>
+                </button>
+              </div>
+            </motion.div>
           </motion.div>
         )}
       </AnimatePresence>

@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld('socratez', {
   analyzeOnboarding: (payload) => ipcRenderer.invoke('socratez:onboarding-analyze', payload),
   completeOnboarding: () => ipcRenderer.invoke('socratez:complete-onboarding'),
   researchTopic: (payload) => ipcRenderer.invoke('socratez:research-topic', payload),
+  reResearchTopic: (id) => ipcRenderer.invoke('socratez:re-research-topic', id),
   saveTopic: (topic) => ipcRenderer.invoke('socratez:save-topic', topic),
   deleteTopic: (id) => ipcRenderer.invoke('socratez:delete-topic', id),
   updateTopicMeta: (id, patch) => ipcRenderer.invoke('socratez:update-topic-meta', { id, patch }),
