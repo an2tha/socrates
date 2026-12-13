@@ -1,7 +1,15 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('socratez', {
   platform: process.platform,
+  getPathForFile: (file) => {
+    try {
+      return webUtils.getPathForFile(file);
+    } catch {
+      return '';
+    }
+  },
+  ingestFiles: (files) => ipcRenderer.invoke('socratez:ingest-files', files),
   bootstrap: () => ipcRenderer.invoke('socratez:bootstrap'),
   setAppearance: (appearance) => ipcRenderer.invoke('socratez:set-appearance', appearance),
   updateProfile: (patch) => ipcRenderer.invoke('socratez:update-profile', patch),

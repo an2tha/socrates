@@ -1,14 +1,14 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   BookOpen,
   Compass,
   Brain,
   Plus,
-  Settings,
-  PanelLeft,
-  Sparkles,
-} from 'lucide-react';
+  GearSix,
+  SidebarSimple,
+  Sparkle,
+} from '@phosphor-icons/react';
 import StartupSplash from './components/StartupSplash';
 import OnboardingFlow from './components/OnboardingFlow';
 import TopicClassroom from './components/TopicClassroom';
@@ -16,12 +16,25 @@ import KnowledgeGraphView from './components/KnowledgeGraphView';
 import RuminationView from './components/RuminationView';
 import NewTopicModal from './components/NewTopicModal';
 import SettingsModal from './components/SettingsModal';
+import FileDropOverlay from './components/FileDropOverlay';
 
 const VIEW_SPRING = {
   type: 'spring',
   bounce: 0,
   duration: 0.42,
 };
+
+function readFileAsBase64(file) {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result || '');
+      resolve(result.includes(',') ? result.split(',')[1] : '');
+    };
+    reader.onerror = () => resolve('');
+    reader.readAsDataURL(file);
+  });
+}
 
 export default function App() {
   const [splashDone, setSplashDone] = useState(false);
@@ -39,6 +52,11 @@ export default function App() {
   const [activeTopicId, setActiveTopicId] = useState(null);
   const [newTopicOpen, setNewTopicOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+
+  // Global drag-and-drop file attachments available anywhere in the conversation
+  const [attachments, setAttachments] = useState([]);
+  const [isDraggingFile, setIsDraggingFile] = useState(false);
+  const dragDepthRef = useRef(0);
 
   useEffect(() => {
     const splashTimer = setTimeout(() => setSplashDone(true), 820);
@@ -74,16 +92,76 @@ export default function App() {
       }
     });
 
+    // Global drag-and-drop listeners for ANY file at ANY point
+    function onDragEnter(e) {
+      if (!e.dataTransfer?.types?.includes('Files')) return;
+      e.preventDefault();
+      dragDepthRef.current += 1;
+      setIsDraggingFile(true);
+    }
+
+    function onDragOver(e) {
+      if (!e.dataTransfer?.types?.includes('Files')) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+    }
+
+    function onDragLeave(e) {
+      if (!e.dataTransfer?.types?.includes('Files')) return;
+      e.preventDefault();
+      dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+      if (dragDepthRef.current === 0) setIsDraggingFile(false);
+    }
+
+    async function onDrop(e) {
+      if (!e.dataTransfer?.files?.length) return;
+      e.preventDefault();
+      dragDepthRef.current = 0;
+      setIsDraggingFile(false);
+
+      const dropped = Array.from(e.dataTransfer.files);
+      const payload = await Promise.all(
+        dropped.map(async (file) => {
+          const sourcePath = window.socratez.getPathForFile(file);
+          const base64 = sourcePath ? '' : await readFileAsBase64(file);
+          return {
+            name: file.name,
+            sourcePath,
+            base64,
+            mimeType: file.type || '',
+          };
+        })
+      );
+
+      const ingested = await window.socratez.ingestFiles(payload);
+      if (Array.isArray(ingested) && ingested.length > 0) {
+        setAttachments((prev) => [...prev, ...ingested]);
+      }
+    }
+
+    window.addEventListener('dragenter', onDragEnter);
+    window.addEventListener('dragover', onDragOver);
+    window.addEventListener('dragleave', onDragLeave);
+    window.addEventListener('drop', onDrop);
+
     return () => {
       clearTimeout(splashTimer);
       offTheme();
       offMenu();
+      window.removeEventListener('dragenter', onDragEnter);
+      window.removeEventListener('dragover', onDragOver);
+      window.removeEventListener('dragleave', onDragLeave);
+      window.removeEventListener('drop', onDrop);
     };
   }, []);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
   }, [isDark]);
+
+  function handleRemoveAttachment(id) {
+    setAttachments((prev) => prev.filter((a) => a.id !== id));
+  }
 
   async function handleAppearanceChange(appearance) {
     const res = await window.socratez.setAppearance(appearance);
@@ -162,6 +240,7 @@ export default function App() {
   return (
     <>
       <AnimatePresence>{showSplash && <StartupSplash />}</AnimatePresence>
+      <AnimatePresence>{isDraggingFile && <FileDropOverlay />}</AnimatePresence>
 
       {bootReady && (
         <div className={`app-shell ${anySheetOpen ? 'sheet-open' : ''}`}>
@@ -175,7 +254,7 @@ export default function App() {
                   className={`nav-item ${view === 'classroom' ? 'active' : ''}`}
                   onClick={() => setView('classroom')}
                 >
-                  <BookOpen size={15} />
+                  <BookOpen size={16} weight={view === 'classroom' ? 'regular' : 'light'} />
                   <span>Classroom</span>
                 </button>
                 <button
@@ -183,7 +262,7 @@ export default function App() {
                   className={`nav-item ${view === 'graph' ? 'active' : ''}`}
                   onClick={() => setView('graph')}
                 >
-                  <Compass size={15} />
+                  <Compass size={16} weight={view === 'graph' ? 'regular' : 'light'} />
                   <span>Graph</span>
                   <span className="nav-meta">{graph.nodes?.length || 0}</span>
                 </button>
@@ -192,7 +271,7 @@ export default function App() {
                   className={`nav-item ${view === 'rumination' ? 'active' : ''}`}
                   onClick={() => setView('rumination')}
                 >
-                  <Brain size={15} />
+                  <Brain size={16} weight={view === 'rumination' ? 'regular' : 'light'} />
                   <span>Memory</span>
                 </button>
               </div>
@@ -217,7 +296,7 @@ export default function App() {
 
               <div className="sidebar-footer">
                 <button type="button" className="nav-item" onClick={() => setSettingsOpen(true)}>
-                  <Settings size={15} />
+                  <GearSix size={16} weight="light" />
                   <span>Settings</span>
                 </button>
               </div>
@@ -235,7 +314,7 @@ export default function App() {
                     title="Toggle Sidebar (⌘\)"
                     aria-label="Toggle Sidebar"
                   >
-                    <PanelLeft size={16} />
+                    <SidebarSimple size={17} weight="light" />
                   </button>
                 )}
               </div>
@@ -253,7 +332,7 @@ export default function App() {
                     title="New Topic (⌘N)"
                     aria-label="New Topic"
                   >
-                    <Plus size={16} />
+                    <Plus size={16} weight="light" />
                   </button>
                 )}
               </div>
@@ -264,6 +343,8 @@ export default function App() {
                 profile={profile}
                 sdkStatus={sdkStatus}
                 whisperStatus={whisperStatus}
+                attachments={attachments}
+                onRemoveAttachment={handleRemoveAttachment}
                 onAppearanceChange={handleAppearanceChange}
                 onProfileUpdate={handleProfileUpdate}
                 onRecheckSdk={handleRecheckSdk}
@@ -276,15 +357,17 @@ export default function App() {
                   {view === 'classroom' && (
                     <motion.div
                       key={`view-classroom-${activeTopic?.id || 'empty'}`}
-                      initial={{ opacity: 0, rotateX: 5, scale: 0.985, filter: 'blur(4px)' }}
-                      animate={{ opacity: 1, rotateX: 0, scale: 1, filter: 'blur(0px)' }}
-                      exit={{ opacity: 0, rotateX: -4, scale: 0.985, filter: 'blur(4px)' }}
+                      initial={{ opacity: 0, rotateX: 5, scale: 0.985 }}
+                      animate={{ opacity: 1, rotateX: 0, scale: 1 }}
+                      exit={{ opacity: 0, rotateX: -4, scale: 0.985 }}
                       transition={VIEW_SPRING}
                     >
                       {activeTopic ? (
                         <TopicClassroom
                           topic={activeTopic}
                           whisperStatus={whisperStatus}
+                          attachments={attachments}
+                          onRemoveAttachment={handleRemoveAttachment}
                           onSaveTopic={handleSaveTopic}
                           onEvaluateCheckpoint={handleEvaluateCheckpoint}
                           onShapeOutput={(payload) => window.socratez.shapeOutput(payload)}
@@ -303,15 +386,15 @@ export default function App() {
                               gap: 18,
                             }}
                           >
-                            <div className="research-orb" style={{ animation: 'none' }}>
-                              <Sparkles size={26} />
+                            <div className="research-orb">
+                              <Sparkle size={22} weight="light" />
                             </div>
                             <button
                               type="button"
                               className="btn btn-primary"
                               onClick={() => setNewTopicOpen(true)}
                             >
-                              <Plus size={15} />
+                              <Plus size={15} weight="light" />
                               <span>New Topic</span>
                             </button>
                           </div>
@@ -323,9 +406,9 @@ export default function App() {
                   {view === 'graph' && (
                     <motion.div
                       key="view-graph"
-                      initial={{ opacity: 0, rotateX: 5, scale: 0.985, filter: 'blur(4px)' }}
-                      animate={{ opacity: 1, rotateX: 0, scale: 1, filter: 'blur(0px)' }}
-                      exit={{ opacity: 0, rotateX: -4, scale: 0.985, filter: 'blur(4px)' }}
+                      initial={{ opacity: 0, rotateX: 5, scale: 0.985 }}
+                      animate={{ opacity: 1, rotateX: 0, scale: 1 }}
+                      exit={{ opacity: 0, rotateX: -4, scale: 0.985 }}
                       transition={VIEW_SPRING}
                     >
                       <KnowledgeGraphView graph={graph} onNewTopic={() => setNewTopicOpen(true)} />
@@ -335,9 +418,9 @@ export default function App() {
                   {view === 'rumination' && (
                     <motion.div
                       key="view-rumination"
-                      initial={{ opacity: 0, rotateX: 5, scale: 0.985, filter: 'blur(4px)' }}
-                      animate={{ opacity: 1, rotateX: 0, scale: 1, filter: 'blur(0px)' }}
-                      exit={{ opacity: 0, rotateX: -4, scale: 0.985, filter: 'blur(4px)' }}
+                      initial={{ opacity: 0, rotateX: 5, scale: 0.985 }}
+                      animate={{ opacity: 1, rotateX: 0, scale: 1 }}
+                      exit={{ opacity: 0, rotateX: -4, scale: 0.985 }}
                       transition={VIEW_SPRING}
                     >
                       <RuminationView
@@ -361,6 +444,8 @@ export default function App() {
         {newTopicOpen && (
           <NewTopicModal
             defaultExamFormat={profile?.defaultExamFormat}
+            attachments={attachments}
+            onRemoveAttachment={handleRemoveAttachment}
             onClose={() => setNewTopicOpen(false)}
             onCreate={handleCreateTopic}
           />

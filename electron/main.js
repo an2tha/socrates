@@ -163,13 +163,18 @@ function registerIpc() {
 
   ipcMain.handle('socratez:check-sdk', () => antigravity.checkStatus());
 
+  ipcMain.handle('socratez:ingest-files', (_e, files = []) => {
+    return (files || []).map((f) => vault.ingestFile(f));
+  });
+
   ipcMain.handle('socratez:onboarding-analyze', async (_e, payload) => {
     const profile = vault.getProfile();
     const rum = vault.getRuminationFiles();
     const res = await antigravity.analyzeOnboarding({
       focusArea: payload.focusArea,
-      examFormat: payload.examFormat,
+      examFormat: payload.examFormat || '',
       rawReasoning: payload.rawReasoning,
+      attachments: payload.attachments || [],
       model: profile.sdk?.model,
       effort: profile.sdk?.effort,
       agentInstructions: rum.agentInstructions,
@@ -203,8 +208,9 @@ function registerIpc() {
 
     const res = await antigravity.researchTopic({
       title: payload.title,
-      examFormat: payload.examFormat,
-      rubric: payload.rubric,
+      examFormat: payload.examFormat || '',
+      rubric: payload.rubric || '',
+      attachments: payload.attachments || [],
       memoryContext,
       model: profile.sdk?.model,
       effort: profile.sdk?.effort,
@@ -213,8 +219,9 @@ function registerIpc() {
 
     const topic = vault.saveTopic({
       title: payload.title,
-      examFormat: payload.examFormat || profile.defaultExamFormat || 'Abitur',
+      examFormat: payload.examFormat || '',
       rubric: payload.rubric || '',
+      attachments: payload.attachments || [],
       overview: res.overview,
       steps: res.steps,
       briefMarkdown: res.briefMarkdown,

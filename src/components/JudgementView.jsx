@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Send, Sparkles, CheckCircle2 } from 'lucide-react';
+import { PaperPlaneRight, Sparkle, CheckCircle } from '@phosphor-icons/react';
 import { SPRING_POPOVER } from '../lib/springs';
 
 function buildHighlightedSegments(text, annotations = []) {
@@ -158,7 +158,7 @@ export default function JudgementView({ topicTitle, examFormat, judgement, onCla
                 }}
               >
                 <span className="t-eyebrow" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                  <Sparkles size={12} /> Feasible Reasoning Trace
+                  <Sparkle size={13} weight="light" /> Feasible Reasoning Trace
                 </span>
                 <p className="t-body" style={{ fontSize: '0.84rem' }}>
                   {activeAnn.feasibleReasoningTrace}
@@ -177,7 +177,7 @@ export default function JudgementView({ topicTitle, examFormat, judgement, onCla
                   }}
                 >
                   <span className="t-caption" style={{ color: 'var(--status-green)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 5 }}>
-                    <CheckCircle2 size={12} /> Why this was flagged
+                    <CheckCircle size={13} weight="light" /> Why this was flagged
                   </span>
                   <p className="t-body" style={{ fontSize: '0.83rem' }}>
                     {answers[activeAnn.id].answer}
@@ -194,7 +194,7 @@ export default function JudgementView({ topicTitle, examFormat, judgement, onCla
                   onChange={(e) => setQuestion(e.target.value)}
                 />
                 <button type="submit" className="btn btn-primary btn-icon" disabled={asking || !question.trim()} aria-label="Ask why">
-                  <Send size={13} />
+                  <PaperPlaneRight size={14} weight="light" />
                 </button>
               </form>
             </motion.div>

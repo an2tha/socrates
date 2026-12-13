@@ -228,6 +228,15 @@ function buildInteractiveCanvasHtml(title, conceptA, conceptB, misconception) {
 </html>`;
 }
 
+function formatAttachments(attachments = []) {
+  if (!attachments || attachments.length === 0) return '';
+  const lines = attachments.map((a) => {
+    const preview = a.textPreview ? `\nExcerpt:\n${a.textPreview.slice(0, 1500)}` : '';
+    return `- ${a.name} (${a.mimeType}, path: ${a.storedPath})${preview}`;
+  });
+  return `\nAttached learner files:\n${lines.join('\n')}\n`;
+}
+
 class AntigravityService {
   constructor() {
     this.bin = findAgyBinary();
@@ -279,15 +288,16 @@ class AntigravityService {
     return extractJson(stdout);
   }
 
-  async analyzeOnboarding({ focusArea, examFormat, rawReasoning, model, effort, agentInstructions }) {
+  async analyzeOnboarding({ focusArea, examFormat, rawReasoning, attachments = [], model, effort, agentInstructions }) {
+    const targetLabel = examFormat || 'Structured Response';
     const prompt = `You are Socratez, a Socratic tutor whose goal is maximum learning for minimum effort while preserving productive struggle.
 The learner is onboarding.
 Focus area: ${focusArea}
-Target output format: ${examFormat}
+Target format / rubric: ${targetLabel}
 Learner's raw reasoning trace:
 """
 ${rawReasoning}
-"""
+"""${formatAttachments(attachments)}
 
 Return a JSON object with:
 {
@@ -357,10 +367,10 @@ Return a JSON object with:
     }
   }
 
-  async researchTopic({ title, examFormat, rubric, memoryContext, model, effort, agentInstructions }) {
+  async researchTopic({ title, examFormat, rubric, attachments = [], memoryContext, model, effort, agentInstructions }) {
     const prompt = `You are Socratez. Research the topic "${title}" for a learner targeting "${examFormat || 'Deep Mastery'}".
 Constraints / Rubric: ${rubric || 'Standard conceptual mastery + clear causal reasoning'}
-Relevant prior learner memory: ${memoryContext || 'None yet'}
+Relevant prior learner memory: ${memoryContext || 'None yet'}${formatAttachments(attachments)}
 
 Return a JSON object with:
 {
@@ -449,7 +459,7 @@ Include exactly 3 steps.`;
     }
   }
 
-  async evaluateCheckpoint({ topicTitle, stepTitle, checkpointPrompt, expectedTrace, userTrace, model, effort, agentInstructions }) {
+  async evaluateCheckpoint({ topicTitle, stepTitle, checkpointPrompt, expectedTrace, userTrace, attachments = [], model, effort, agentInstructions }) {
     const prompt = `You are Socratez evaluating a learner's reasoning trace. Struggle is required—do NOT hand over the answer if they missed a step; nudge them clearly.
 Topic: ${topicTitle}
 Step: ${stepTitle}
@@ -458,7 +468,7 @@ Target trace: ${expectedTrace}
 Learner's reasoning trace:
 """
 ${userTrace}
-"""
+"""${formatAttachments(attachments)}
 
 Return JSON:
 {
@@ -490,15 +500,15 @@ Return JSON:
     }
   }
 
-  async shapeOutput({ topicTitle, examFormat, rubric, rawTrace, model, effort, agentInstructions }) {
+  async shapeOutput({ topicTitle, examFormat, rubric, rawTrace, attachments = [], model, effort, agentInstructions }) {
     const prompt = `You are Socratez in Output-Shaping mode.
-Transform the learner's raw reasoning trace into a clean response conforming to "${examFormat || 'Academic Essay'}" without inventing concepts they didn't reason through (flag gaps instead).
+Transform the learner's raw reasoning trace into a clean response conforming to "${examFormat || 'Structured Response'}" without inventing concepts they didn't reason through (flag gaps instead).
 Topic: ${topicTitle}
 Rubric: ${rubric || 'Clear thesis, causal proof, boundary condition'}
 Raw reasoning trace:
 """
 ${rawTrace}
-"""
+"""${formatAttachments(attachments)}
 
 Return JSON:
 {
@@ -522,7 +532,7 @@ Return JSON:
     }
   }
 
-  async judgeEssay({ topicTitle, examFormat, rubric, essayText, model, effort, agentInstructions }) {
+  async judgeEssay({ topicTitle, examFormat, rubric, essayText, attachments = [], model, effort, agentInstructions }) {
     const prompt = `You are Socratez performing Final Judgement on a learner's written response.
 Topic: ${topicTitle}
 Format: ${examFormat || 'Essay'}
@@ -530,7 +540,7 @@ Rubric: ${rubric || 'Conceptual accuracy, explicit causal reasoning traces, form
 Learner's text:
 """
 ${essayText}
-"""
+"""${formatAttachments(attachments)}
 
 Pick 2 to 4 exact substrings from the learner's text and annotate them using ONLY these 3 non-offensive highlight colors:
 - "cyan": Clarity / logic flow refinement

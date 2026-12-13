@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Mic, Square, Loader2 } from 'lucide-react';
+import { Microphone, Stop, CircleNotch } from '@phosphor-icons/react';
 
 export default function VoiceMicButton({ onTranscript, whisperStatus, disabled }) {
   const [recording, setRecording] = useState(false);
@@ -79,11 +79,11 @@ export default function VoiceMicButton({ onTranscript, whisperStatus, disabled }
         aria-label={recording ? 'Stop recording' : 'Voice input'}
       >
         {transcribing ? (
-          <Loader2 size={15} />
+          <CircleNotch size={16} weight="light" />
         ) : recording ? (
-          <Square size={13} />
+          <Stop size={14} weight="fill" />
         ) : (
-          <Mic size={16} />
+          <Microphone size={17} weight="light" />
         )}
       </button>
     </div>

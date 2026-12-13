@@ -3,19 +3,18 @@ import { motion, AnimatePresence } from 'motion/react';
 import {
   Sun,
   Moon,
-  Monitor,
+  Desktop,
   Cpu,
-  RefreshCw,
+  ArrowsClockwise,
   ArrowRight,
   ArrowLeft,
-  Sparkles,
-  Target,
-  Wand2,
-} from 'lucide-react';
+  Sparkle,
+  Crosshair,
+  Feather,
+} from '@phosphor-icons/react';
 import SandboxedCanvas from './SandboxedCanvas';
 import VoiceMicButton from './VoiceMicButton';
-
-const FORMATS = ['Abitur', 'TMS', 'SAT', 'Essay'];
+import AttachmentStrip from './AttachmentStrip';
 
 const STAGE_SPRING = {
   type: 'spring',
@@ -27,24 +26,21 @@ function getStageVariants(dir) {
   return {
     initial: {
       opacity: 0,
-      x: dir > 0 ? 54 : -54,
-      rotateY: dir > 0 ? 11 : -11,
-      scale: 0.96,
-      filter: 'blur(6px)',
+      x: dir > 0 ? 48 : -48,
+      rotateY: dir > 0 ? 9 : -9,
+      scale: 0.97,
     },
     animate: {
       opacity: 1,
       x: 0,
       rotateY: 0,
       scale: 1,
-      filter: 'blur(0px)',
     },
     exit: {
       opacity: 0,
-      x: dir > 0 ? -54 : 54,
-      rotateY: dir > 0 ? -11 : 11,
-      scale: 0.96,
-      filter: 'blur(6px)',
+      x: dir > 0 ? -48 : 48,
+      rotateY: dir > 0 ? -9 : 9,
+      scale: 0.97,
     },
   };
 }
@@ -53,6 +49,8 @@ export default function OnboardingFlow({
   profile,
   sdkStatus,
   whisperStatus,
+  attachments,
+  onRemoveAttachment,
   onAppearanceChange,
   onProfileUpdate,
   onRecheckSdk,
@@ -62,7 +60,7 @@ export default function OnboardingFlow({
   const [step, setStep] = useState(0);
   const [dir, setDir] = useState(1);
   const [focusArea, setFocusArea] = useState(profile?.focusArea || '');
-  const [examFormat, setExamFormat] = useState(profile?.defaultExamFormat || 'Abitur');
+  const [examFormat, setExamFormat] = useState(profile?.defaultExamFormat || '');
   const [rawReasoning, setRawReasoning] = useState('');
   const [analyzing, setAnalyzing] = useState(false);
   const [result, setResult] = useState(null);
@@ -79,8 +77,9 @@ export default function OnboardingFlow({
     try {
       const res = await onAnalyze({
         focusArea: focusArea.trim(),
-        examFormat,
+        examFormat: examFormat.trim(),
         rawReasoning: rawReasoning.trim(),
+        attachments,
       });
       setResult(res);
       go(2);
@@ -117,12 +116,11 @@ export default function OnboardingFlow({
               className="card"
               style={{ display: 'flex', flexDirection: 'column', gap: 24, padding: '28px 30px' }}
             >
-              {/* Visual theme cards instead of dry text */}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
                 {[
-                  { id: 'system', label: 'Auto', Icon: Monitor, preview: 'split' },
-                  { id: 'light', label: 'Light', Icon: Sun, preview: 'light' },
-                  { id: 'dark', label: 'Dark', Icon: Moon, preview: 'dark' },
+                  { id: 'system', label: 'Auto', Icon: Desktop, preview: 'split' },
+                  { id: 'light', label: 'Paper', Icon: Sun, preview: 'light' },
+                  { id: 'dark', label: 'Ink', Icon: Moon, preview: 'dark' },
                 ].map(({ id, label, Icon, preview }) => {
                   const active = (profile?.appearance || 'system') === id;
                   return (
@@ -163,7 +161,7 @@ export default function OnboardingFlow({
                         )}
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.84rem', fontWeight: 500 }}>
-                        <Icon size={14} />
+                        <Icon size={15} weight="light" />
                         <span>{label}</span>
                       </div>
                     </button>
@@ -171,19 +169,18 @@ export default function OnboardingFlow({
                 })}
               </div>
 
-              {/* Single clean Antigravity row */}
               <div
                 style={{
                   display: 'flex',
                   alignItems: 'center',
                   gap: 12,
-                  padding: '12px 14px',
-                  borderRadius: 'var(--r-md)',
+                  padding: '10px 14px',
+                  borderRadius: 'var(--r-sm)',
                   background: 'var(--bg-input)',
                   border: '1px solid var(--hairline)',
                 }}
               >
-                <Cpu size={17} style={{ color: 'var(--accent-text)', flexShrink: 0 }} />
+                <Cpu size={17} weight="light" style={{ flexShrink: 0 }} />
                 <span className={`status-dot ${sdkStatus?.connected ? 'green' : 'amber'}`} />
                 <select
                   className="select"
@@ -205,7 +202,7 @@ export default function OnboardingFlow({
                   aria-label="Check Antigravity connection"
                   title="Check connection"
                 >
-                  <RefreshCw size={14} />
+                  <ArrowsClockwise size={15} weight="light" />
                 </button>
               </div>
 
@@ -215,7 +212,7 @@ export default function OnboardingFlow({
                 </button>
                 <button type="button" className="btn btn-primary" onClick={() => go(1)}>
                   <span>Continue</span>
-                  <ArrowRight size={15} />
+                  <ArrowRight size={15} weight="light" />
                 </button>
               </div>
             </motion.div>
@@ -231,7 +228,7 @@ export default function OnboardingFlow({
               exit="exit"
               transition={STAGE_SPRING}
               className="card"
-              style={{ display: 'flex', flexDirection: 'column', gap: 20, padding: '28px 30px' }}
+              style={{ display: 'flex', flexDirection: 'column', gap: 18, padding: '28px 30px' }}
             >
               <input
                 className="spotlight-input"
@@ -242,26 +239,18 @@ export default function OnboardingFlow({
                 required
               />
 
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-                <div className="segmented" role="radiogroup" aria-label="Output format">
-                  {FORMATS.map((fmt) => (
-                    <button
-                      key={fmt}
-                      type="button"
-                      className={examFormat === fmt ? 'active' : ''}
-                      onClick={() => setExamFormat(fmt)}
-                    >
-                      {fmt}
-                    </button>
-                  ))}
-                </div>
-              </div>
+              <input
+                className="input"
+                placeholder="Target format or rubric (e.g., Abitur, TMS, SAT, essay…)"
+                value={examFormat}
+                onChange={(e) => setExamFormat(e.target.value)}
+              />
 
               <div style={{ position: 'relative' }}>
                 <textarea
                   className="textarea"
-                  style={{ minHeight: 148, paddingRight: 54 }}
-                  placeholder="How do you think it works right now?"
+                  style={{ minHeight: 148, paddingRight: 52 }}
+                  placeholder="How do you think it works right now? (Drop any file anywhere to attach)"
                   value={rawReasoning}
                   onChange={(e) => setRawReasoning(e.target.value)}
                   required
@@ -275,9 +264,11 @@ export default function OnboardingFlow({
                 </div>
               </div>
 
+              <AttachmentStrip attachments={attachments} onRemove={onRemoveAttachment} />
+
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <button type="button" className="btn btn-ghost" onClick={() => go(0)}>
-                  <ArrowLeft size={15} />
+                  <ArrowLeft size={15} weight="light" />
                   <span>Back</span>
                 </button>
                 <button
@@ -285,7 +276,7 @@ export default function OnboardingFlow({
                   className="btn btn-primary"
                   disabled={analyzing || !focusArea.trim() || !rawReasoning.trim()}
                 >
-                  <Sparkles size={15} />
+                  <Sparkle size={15} weight="light" />
                   <span>{analyzing ? 'Mapping…' : 'Map'}</span>
                 </button>
               </div>
@@ -295,9 +286,9 @@ export default function OnboardingFlow({
           {step === 2 && result && (
             <motion.div
               key="stage-2"
-              initial={{ opacity: 0, rotateX: 10, scale: 0.94, filter: 'blur(6px)' }}
-              animate={{ opacity: 1, rotateX: 0, scale: 1, filter: 'blur(0px)' }}
-              exit={{ opacity: 0, rotateX: -8, scale: 0.96 }}
+              initial={{ opacity: 0, rotateX: 8, scale: 0.96 }}
+              animate={{ opacity: 1, rotateX: 0, scale: 1 }}
+              exit={{ opacity: 0, rotateX: -6, scale: 0.97 }}
               transition={STAGE_SPRING}
               style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
             >
@@ -305,8 +296,8 @@ export default function OnboardingFlow({
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
                 <div className="card-compact" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 7, color: 'var(--accent-text)' }}>
-                    <Target size={15} />
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                    <Crosshair size={16} weight="light" />
                     <span className="t-heading">Blind Spot</span>
                   </div>
                   <p className="t-body" style={{ color: 'var(--label-2)' }}>
@@ -315,11 +306,11 @@ export default function OnboardingFlow({
                 </div>
 
                 <div className="card-compact" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 7, color: 'var(--accent-text)' }}>
-                    <Wand2 size={15} />
-                    <span className="t-heading">{examFormat}</span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                    <Feather size={16} weight="light" />
+                    <span className="t-heading">{examFormat || 'Shaped Output'}</span>
                   </div>
-                  <p className="t-prose" style={{ fontSize: '0.92rem' }}>
+                  <p className="t-prose" style={{ fontSize: '0.94rem' }}>
                     {result.shapedOutput}
                   </p>
                 </div>
@@ -327,19 +318,18 @@ export default function OnboardingFlow({
 
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <button type="button" className="btn btn-ghost" onClick={() => go(1)}>
-                  <ArrowLeft size={15} />
+                  <ArrowLeft size={15} weight="light" />
                   <span>Edit</span>
                 </button>
                 <button type="button" className="btn btn-primary" onClick={onFinish}>
                   <span>Enter</span>
-                  <ArrowRight size={15} />
+                  <ArrowRight size={15} weight="light" />
                 </button>
               </div>
             </motion.div>
           )}
         </AnimatePresence>
 
-        {/* Minimal dot indicator — zero text pills */}
         <div style={{ display: 'flex', justifyContent: 'center', marginTop: 22 }}>
           <div className="step-dots" role="tablist" aria-label="Onboarding progress">
             {[0, 1, 2].map((idx) => (

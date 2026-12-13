@@ -1,20 +1,21 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
-  ChevronLeft,
-  ChevronRight,
-  Sparkles,
-  CheckCircle2,
-  AlertTriangle,
-  Wand2,
-  Scale,
+  CaretLeft,
+  CaretRight,
+  Sparkle,
+  CheckCircle,
+  Warning,
+  Feather,
+  Scales,
   BookOpen,
-  Layers,
-  PenTool,
-} from 'lucide-react';
+  Stack,
+  PenNib,
+} from '@phosphor-icons/react';
 import SandboxedCanvas from './SandboxedCanvas';
 import VoiceMicButton from './VoiceMicButton';
 import JudgementView from './JudgementView';
+import AttachmentStrip from './AttachmentStrip';
 
 const BOARD_SPRING = {
   type: 'spring',
@@ -25,6 +26,8 @@ const BOARD_SPRING = {
 export default function TopicClassroom({
   topic,
   whisperStatus,
+  attachments,
+  onRemoveAttachment,
   onSaveTopic,
   onEvaluateCheckpoint,
   onShapeOutput,
@@ -77,6 +80,7 @@ export default function TopicClassroom({
         checkpointPrompt: currentStep.checkpointPrompt,
         expectedTrace: currentStep.expectedTrace,
         userTrace: traceInput.trim(),
+        attachments,
       });
     } finally {
       setChecking(false);
@@ -92,6 +96,7 @@ export default function TopicClassroom({
         examFormat: topic.examFormat,
         rubric: topic.rubric,
         rawTrace: rawPractice.trim(),
+        attachments,
       });
       setShapedDraft(res.shapedDraft || '');
       onSaveTopic({ ...topic, rawPracticeTrace: rawPractice, shapedDraft: res.shapedDraft || '' });
@@ -111,6 +116,7 @@ export default function TopicClassroom({
         examFormat: topic.examFormat,
         rubric: topic.rubric,
         essayText: text,
+        attachments,
       });
       setTab('judgement');
     } finally {
@@ -125,10 +131,10 @@ export default function TopicClassroom({
 
         <div className="segmented" role="tablist" aria-label="Station">
           {[
-            { id: 'board', label: 'Board', Icon: Layers },
+            { id: 'board', label: 'Board', Icon: Stack },
             { id: 'brief', label: 'Brief', Icon: BookOpen },
-            { id: 'practice', label: 'Shape', Icon: PenTool },
-            { id: 'judgement', label: 'Judge', Icon: Scale },
+            { id: 'practice', label: 'Shape', Icon: PenNib },
+            { id: 'judgement', label: 'Judge', Icon: Scales },
           ].map(({ id, label, Icon }) => (
             <button
               key={id}
@@ -138,7 +144,7 @@ export default function TopicClassroom({
               className={tab === id ? 'active' : ''}
               onClick={() => setTab(id)}
             >
-              <Icon size={13} />
+              <Icon size={14} weight="light" />
               <span>{label}</span>
             </button>
           ))}
@@ -180,7 +186,7 @@ export default function TopicClassroom({
                     onClick={() => goToStep(stepIdx - 1)}
                     aria-label="Previous"
                   >
-                    <ChevronLeft size={16} />
+                    <CaretLeft size={16} weight="light" />
                   </button>
                   <button
                     type="button"
@@ -189,7 +195,7 @@ export default function TopicClassroom({
                     onClick={() => goToStep(stepIdx + 1)}
                     aria-label="Next"
                   >
-                    <ChevronRight size={16} />
+                    <CaretRight size={16} weight="light" />
                   </button>
                 </div>
               </div>
@@ -218,9 +224,11 @@ export default function TopicClassroom({
                 </div>
               </div>
 
+              <AttachmentStrip attachments={attachments} onRemove={onRemoveAttachment} />
+
               <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
                 <button type="submit" className="btn btn-primary" disabled={checking || !traceInput.trim()}>
-                  <Sparkles size={14} />
+                  <Sparkle size={14} weight="light" />
                   <span>{checking ? 'Checking…' : 'Check'}</span>
                 </button>
               </div>
@@ -245,7 +253,7 @@ export default function TopicClassroom({
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontWeight: 600, fontSize: '0.84rem' }}>
-                    {savedCheckpoint.verdict === 'strong' ? <CheckCircle2 size={15} /> : <AlertTriangle size={15} />}
+                    {savedCheckpoint.verdict === 'strong' ? <CheckCircle size={16} weight="light" /> : <Warning size={16} weight="light" />}
                     <span>{savedCheckpoint.feedback}</span>
                   </div>
                   {savedCheckpoint.followUpNudge && (
@@ -307,13 +315,13 @@ export default function TopicClassroom({
                   </div>
                 </div>
                 <button type="button" className="btn" onClick={handleShape} disabled={shaping || !rawPractice.trim()}>
-                  <Wand2 size={14} />
-                  <span>{shaping ? 'Shaping…' : topic.examFormat}</span>
+                  <Feather size={14} weight="light" />
+                  <span>{shaping ? 'Shaping…' : topic.examFormat || 'Shape'}</span>
                 </button>
               </div>
 
               <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <span className="t-heading">{topic.examFormat}</span>
+                <span className="t-heading">{topic.examFormat || 'Draft'}</span>
                 <textarea
                   className="textarea"
                   style={{ minHeight: 220, fontFamily: 'var(--font-prose)', fontSize: '0.96rem' }}
@@ -327,7 +335,7 @@ export default function TopicClassroom({
                   onClick={handleJudge}
                   disabled={judging || !(shapedDraft || rawPractice).trim()}
                 >
-                  <Scale size={14} />
+                  <Scales size={14} weight="light" />
                   <span>{judging ? 'Judging…' : 'Judge'}</span>
                 </button>
               </div>
@@ -352,7 +360,7 @@ export default function TopicClassroom({
               />
             ) : (
               <div className="card" style={{ textAlign: 'center', padding: 48, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}>
-                <Scale size={28} style={{ color: 'var(--label-3)' }} />
+                <Scales size={28} weight="light" style={{ color: 'var(--label-3)' }} />
                 <button type="button" className="btn btn-primary" onClick={() => setTab('practice')}>
                   Shape a Draft First
                 </button>

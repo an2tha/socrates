@@ -12,7 +12,7 @@
     "start": "pnpm run build && env -u ELECTRON_RUN_AS_NODE electron ."
   },
   "dependencies": {
-    "lucide-react": "^1.91.0",
+    "@phosphor-icons/react": "^2.1.10",
     "motion": "^15.0.2",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Compass, Plus, Sparkles } from 'lucide-react';
+import { Compass, Plus, Sparkle } from '@phosphor-icons/react';
 import { projectMomentum, rubberband } from '../lib/springs';
 
 const WIDTH = 880;
@@ -142,7 +142,7 @@ export default function KnowledgeGraphView({ graph, onNewTopic }) {
       <div className="classroom-container">
         <div className="card" style={{ textAlign: 'center', padding: 48, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
           <div className="research-orb" style={{ animation: 'none' }}>
-            <Compass size={24} />
+            <Compass size={24} weight="light" />
           </div>
           <h2 className="t-title">Your Knowledge Graph is taking shape</h2>
           <p className="t-body" style={{ color: 'var(--label-2)', maxWidth: 440 }}>
@@ -150,7 +150,7 @@ export default function KnowledgeGraphView({ graph, onNewTopic }) {
             weak links; thick traces show durable mastery.
           </p>
           <button type="button" className="btn btn-primary" onClick={onNewTopic} style={{ marginTop: 6 }}>
-            <Plus size={15} />
+            <Plus size={15} weight="light" />
             <span>Start a Topic</span>
           </button>
         </div>
@@ -270,7 +270,7 @@ export default function KnowledgeGraphView({ graph, onNewTopic }) {
 
         <div className="card-compact" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <div className="t-eyebrow" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-            <Sparkles size={12} /> Traces to Nudge Next
+            <Sparkle size={13} weight="light" /> Traces to Nudge Next
           </div>
           {weakNodes.length > 0 ? (
             weakNodes.slice(0, 3).map((n) => (

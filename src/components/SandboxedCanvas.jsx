@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Layers, Box, RotateCcw } from 'lucide-react';
+import { Stack, Cube, ArrowCounterClockwise } from '@phosphor-icons/react';
 
 export default function SandboxedCanvas({ title, html, height = 330 }) {
   const [mode, setMode] = useState('2d');
@@ -9,8 +9,8 @@ export default function SandboxedCanvas({ title, html, height = 330 }) {
     <div className="board-frame">
       <div className="board-header">
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <Layers size={15} style={{ color: 'var(--accent-text)' }} />
-          <span className="t-heading" style={{ fontSize: '0.88rem' }}>
+          <Stack size={16} weight="light" />
+          <span className="t-heading" style={{ fontSize: '0.92rem' }}>
             {title || 'Board'}
           </span>
         </div>
@@ -43,7 +43,7 @@ export default function SandboxedCanvas({ title, html, height = 330 }) {
             title="Reset board"
             aria-label="Reset board"
           >
-            <RotateCcw size={14} />
+            <ArrowCounterClockwise size={15} weight="light" />
           </button>
         </div>
       </div>
@@ -69,7 +69,7 @@ export default function SandboxedCanvas({ title, html, height = 330 }) {
             color: 'var(--label-2)',
           }}
         >
-          <Box size={28} style={{ color: 'var(--accent-text)' }} />
+          <Cube size={28} weight="light" />
           <span className="t-caption">3D activates on spatial topics</span>
           <button type="button" className="btn" onClick={() => setMode('2d')}>
             2D Board

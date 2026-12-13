@@ -43,6 +43,7 @@ class VaultService {
     this.topicsDir = path.join(vaultDir, 'topics');
     this.ruminationDir = path.join(vaultDir, 'rumination');
     this.sessionsDir = path.join(this.ruminationDir, 'sessions');
+    this.attachmentsDir = path.join(vaultDir, 'attachments');
     this.ensureStructure();
     this.vectorStore = new LocalVectorStore(vaultDir);
   }
@@ -52,6 +53,7 @@ class VaultService {
     fs.mkdirSync(this.topicsDir, { recursive: true });
     fs.mkdirSync(this.ruminationDir, { recursive: true });
     fs.mkdirSync(this.sessionsDir, { recursive: true });
+    fs.mkdirSync(this.attachmentsDir, { recursive: true });
 
     const instructionsPath = path.join(this.ruminationDir, 'agent-instructions.md');
     if (!fs.existsSync(instructionsPath)) {
@@ -82,7 +84,7 @@ class VaultService {
             },
             ruminationOnQuit: true,
             focusArea: '',
-            defaultExamFormat: 'Abitur',
+            defaultExamFormat: '',
             metrics: {
               sessionsCompleted: 0,
               averageRubricScore: null,
@@ -300,6 +302,47 @@ class VaultService {
       fs.writeFileSync(path.join(this.sessionsDir, name), sessionLog.content, 'utf8');
     }
     return this.getRuminationFiles();
+  }
+
+  ingestFile({ name, sourcePath, base64, mimeType = '' }) {
+    const safeBase = path.basename(name || (sourcePath ? path.basename(sourcePath) : 'attachment'));
+    const id = `att-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    const storedPath = path.join(this.attachmentsDir, `${id}-${safeBase}`);
+
+    let size = 0;
+    if (sourcePath && fs.existsSync(sourcePath)) {
+      fs.copyFileSync(sourcePath, storedPath);
+      size = fs.statSync(storedPath).size;
+    } else if (base64) {
+      const buf = Buffer.from(base64, 'base64');
+      fs.writeFileSync(storedPath, buf);
+      size = buf.length;
+    }
+
+    const ext = path.extname(safeBase).toLowerCase();
+    const textExts = new Set([
+      '.txt', '.md', '.markdown', '.json', '.csv', '.tsv', '.xml', '.html', '.htm',
+      '.css', '.js', '.jsx', '.ts', '.tsx', '.py', '.java', '.c', '.cpp', '.rs', '.go', '.tex', '.yml', '.yaml',
+    ]);
+
+    let textPreview = '';
+    if (textExts.has(ext) || mimeType.startsWith('text/')) {
+      try {
+        textPreview = fs.readFileSync(storedPath, 'utf8').slice(0, 6000);
+      } catch {
+        textPreview = '';
+      }
+    }
+
+    return {
+      id,
+      name: safeBase,
+      storedPath,
+      mimeType: mimeType || ext.replace('.', '') || 'file',
+      size,
+      textPreview,
+      addedAt: new Date().toISOString(),
+    };
   }
 }
 

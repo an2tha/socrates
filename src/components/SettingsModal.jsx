@@ -1,5 +1,5 @@
 import { motion } from 'motion/react';
-import { X, CheckCircle2, AlertCircle, RefreshCw, FolderOpen, Mic } from 'lucide-react';
+import { X, CheckCircle, WarningCircle, ArrowsClockwise, FolderOpen, Microphone } from '@phosphor-icons/react';
 import { SPRING_SHEET } from '../lib/springs';
 
 export default function SettingsModal({
@@ -32,7 +32,7 @@ export default function SettingsModal({
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <h2 className="t-title">Settings</h2>
           <button type="button" className="btn btn-ghost btn-icon" onClick={onClose} aria-label="Close settings">
-            <X size={16} />
+            <X size={16} weight="light" />
           </button>
         </div>
 
@@ -62,11 +62,11 @@ export default function SettingsModal({
             <span className="t-heading">Antigravity SDK</span>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <span className={`pill ${sdkStatus?.connected ? 'green' : 'amber'}`}>
-                {sdkStatus?.connected ? <CheckCircle2 size={12} /> : <AlertCircle size={12} />}
+                {sdkStatus?.connected ? <CheckCircle size={13} weight="light" /> : <WarningCircle size={13} weight="light" />}
                 {sdkStatus?.connected ? 'Connected' : 'Offline Fallback'}
               </span>
               <button type="button" className="btn btn-icon" onClick={onRecheckSdk} aria-label="Refresh SDK status">
-                <RefreshCw size={13} />
+                <ArrowsClockwise size={14} weight="light" />
               </button>
             </div>
           </div>
@@ -105,7 +105,7 @@ export default function SettingsModal({
         <div style={{ borderTop: '1px solid var(--separator)', paddingTop: 14, display: 'flex', flexDirection: 'column', gap: 6 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <span className="t-heading" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Mic size={14} /> Local Whisper Voice-to-Text
+              <Microphone size={15} weight="light" /> Local Whisper Voice-to-Text
             </span>
             <span className={`pill ${whisperStatus?.available ? 'green' : 'amber'}`}>
               {whisperStatus?.available ? `Ready (${whisperStatus.engine})` : 'Not Installed'}
@@ -125,7 +125,7 @@ export default function SettingsModal({
             <span className="t-body">Run Rumination Loop before quitting</span>
           </label>
           <button type="button" className="btn" onClick={onOpenVault}>
-            <FolderOpen size={14} />
+            <FolderOpen size={15} weight="light" />
             <span>Open Vault</span>
           </button>
         </div>

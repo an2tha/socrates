@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Brain, FolderOpen, Save, Search, Sparkles } from 'lucide-react';
+import { Brain, FolderOpen, FloppyDisk, MagnifyingGlass, Sparkle } from '@phosphor-icons/react';
 
 export default function RuminationView({ profile, rumination, onSaveMarkdown, onRunRumination, onSearchVectors, onOpenVault }) {
   const [instructions, setInstructions] = useState(rumination?.agentInstructions || '');
@@ -59,11 +59,11 @@ export default function RuminationView({ profile, rumination, onSaveMarkdown, on
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           <button type="button" className="btn" onClick={onOpenVault}>
-            <FolderOpen size={14} />
+            <FolderOpen size={15} weight="light" />
             <span>Reveal Vault</span>
           </button>
           <button type="button" className="btn btn-primary" onClick={handleRunRumination} disabled={ruminating}>
-            <Brain size={14} />
+            <Brain size={15} weight="light" />
             <span>{ruminating ? 'Ruminating…' : 'Run Rumination Now'}</span>
           </button>
         </div>
@@ -96,7 +96,7 @@ export default function RuminationView({ profile, rumination, onSaveMarkdown, on
 
       {summary && (
         <div className="pill green" style={{ alignSelf: 'flex-start', padding: '6px 12px' }}>
-          <Sparkles size={13} /> {summary}
+          <Sparkle size={13} weight="light" /> {summary}
         </div>
       )}
 
@@ -124,7 +124,7 @@ export default function RuminationView({ profile, rumination, onSaveMarkdown, on
 
       <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
         <button type="button" className="btn" onClick={handleSave} disabled={saving}>
-          <Save size={14} />
+          <FloppyDisk size={15} weight="light" />
           <span>{saving ? 'Saving…' : 'Save Markdown Files'}</span>
         </button>
       </div>
@@ -142,7 +142,7 @@ export default function RuminationView({ profile, rumination, onSaveMarkdown, on
               onChange={(e) => setQuery(e.target.value)}
             />
             <button type="submit" className="btn btn-icon" aria-label="Search vector DB">
-              <Search size={14} />
+              <MagnifyingGlass size={15} weight="light" />
             </button>
           </form>
         </div>
