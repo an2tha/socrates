@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { PaperPlaneRight, Sparkle, CheckCircle } from '@phosphor-icons/react';
+import { PaperPlaneRight, Path, CheckCircle } from '@phosphor-icons/react';
 import { SPRING_POPOVER } from '../lib/springs';
 
 function buildHighlightedSegments(text, annotations = []) {
@@ -217,7 +217,7 @@ export default function JudgementView({ topicTitle, examFormat, judgement, onCla
                 }}
               >
                 <span className="t-caption" style={{ fontWeight: 600, color: 'var(--label-2)', display: 'flex', alignItems: 'center', gap: 5 }}>
-                  <Sparkle size={13} weight="light" />
+                  <Path size={13} weight="light" />
                   <span>Reasoning Trace</span>
                 </span>
                 <p className="t-body" style={{ fontSize: '0.84rem' }}>

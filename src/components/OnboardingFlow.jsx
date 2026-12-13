@@ -8,7 +8,7 @@ import {
   ArrowsClockwise,
   ArrowRight,
   ArrowLeft,
-  Sparkle,
+  Graph,
   Crosshair,
   Feather,
 } from '@phosphor-icons/react';
@@ -294,7 +294,7 @@ export default function OnboardingFlow({
                   className="btn btn-primary"
                   disabled={analyzing || !focusArea.trim() || !rawReasoning.trim()}
                 >
-                  <Sparkle size={15} weight="light" />
+                  <Graph size={15} weight="light" />
                   <span>{analyzing ? 'Mapping…' : 'Map'}</span>
                 </button>
               </div>

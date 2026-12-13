@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
-import { Sparkle, X, Compass } from '@phosphor-icons/react';
+import { MagnifyingGlass, X, Compass } from '@phosphor-icons/react';
 import { SPRING_SHEET } from '../lib/springs';
 import AttachmentStrip from './AttachmentStrip';
 
@@ -88,7 +88,7 @@ export default function NewTopicModal({ defaultExamFormat, attachments, onRemove
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
               <button type="submit" className="btn btn-primary" disabled={!title.trim()}>
-                <Sparkle size={15} weight="light" />
+                <MagnifyingGlass size={15} weight="light" />
                 <span>Research</span>
               </button>
             </div>

@@ -8,7 +8,7 @@ import {
   Plus,
   GearSix,
   SidebarSimple,
-  Sparkle,
+  Chalkboard,
   CheckCircle,
   PencilSimple,
   SlidersHorizontal,
@@ -727,7 +727,7 @@ export default function App() {
                             padding: 32,
                           }}
                         >
-                          <Sparkle size={26} weight="light" style={{ color: 'var(--label-3)' }} />
+                          <Chalkboard size={26} weight="light" style={{ color: 'var(--label-3)' }} />
                           <p className="t-caption">Start a topic to begin a Socratic session.</p>
                           <button
                             type="button"

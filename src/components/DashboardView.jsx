@@ -1,4 +1,4 @@
-import { Plus, CheckCircle, CaretRight, Sparkle } from '@phosphor-icons/react';
+import { Plus, CheckCircle, CaretRight, Chalkboard } from '@phosphor-icons/react';
 
 function getTopicProgress(topic) {
   const steps = topic?.steps || [];
@@ -164,7 +164,7 @@ export default function DashboardView({
               textAlign: 'center',
             }}
           >
-            <Sparkle size={22} weight="light" style={{ color: 'var(--label-3)' }} />
+            <Chalkboard size={22} weight="light" style={{ color: 'var(--label-3)' }} />
             <p className="t-caption">No active topics yet. Start one to begin a Socratic session.</p>
           </div>
         )}

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Compass, Plus, Sparkle } from '@phosphor-icons/react';
+import { Compass, Plus, Target } from '@phosphor-icons/react';
 import { projectMomentum, rubberband, SPRING_POPOVER } from '../lib/springs';
 
 const DEFAULT_WIDTH = 960;
@@ -360,7 +360,7 @@ export default function KnowledgeGraphView({ graph, onNewTopic }) {
               color: 'var(--label-2)',
             }}
           >
-            <Sparkle size={13} weight="light" />
+            <Target size={13} weight="light" />
             <span>Traces to nudge</span>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>

@@ -12,7 +12,7 @@ import {
   PaperPlaneRight,
   PenNib,
   Scales,
-  Sparkle,
+  Check,
   Warning,
   X,
 } from '@phosphor-icons/react';
@@ -623,7 +623,7 @@ export default function TopicClassroom({
                               setPillPinned(true);
                             }}
                           >
-                            <Sparkle size={13} weight="light" />
+                            <PenNib size={13} weight="light" />
                             <span>Prove it</span>
                           </button>
                           <button
@@ -807,7 +807,7 @@ export default function TopicClassroom({
                               className={currentMastered ? 'btn btn-ghost' : 'btn btn-primary'}
                               disabled={checking || !traceInput.trim()}
                             >
-                              <Sparkle size={13} weight="light" />
+                              <Check size={13} weight="light" />
                               <span>{checking ? 'Checking…' : 'Check'}</span>
                             </button>
 
