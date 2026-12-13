@@ -426,7 +426,7 @@ class AntigravityService {
     }
   }
 
-  async promptJson({ prompt, model = 'gemini-4-neon-medium', effort = 'medium', systemContext = '', timeoutMs = 45000 }) {
+  async promptJson({ prompt, model = 'gemini-4-neon-medium', effort = 'medium', systemContext = '', timeoutMs = 60000 }) {
     const fullPrompt = [
       systemContext ? `SYSTEM CONTEXT:\n${systemContext}\n` : '',
       'Respond ONLY with valid JSON. No markdown fences, no commentary outside the JSON object.',
@@ -435,10 +435,11 @@ class AntigravityService {
       .filter(Boolean)
       .join('\n\n');
 
-    const args = ['--print', '--output-format', 'text', '--disable-slash-commands'];
+    const args = ['--output-format', 'text', '--disable-slash-commands'];
     if (model) args.push('--model', model);
-    if (effort) args.push('--effort', effort);
-    args.push(fullPrompt);
+    const modelHasEffort = typeof model === 'string' && /-(low|medium|high|xhigh)$/i.test(model);
+    if (effort && !modelHasEffort) args.push('--effort', effort);
+    args.push('-p', fullPrompt);
 
     const { stdout } = await runProcess(this.bin, args, { timeoutMs });
     return extractJson(stdout);
@@ -486,6 +487,7 @@ Return a JSON object with:
         ),
       };
     } catch (err) {
+      console.error('[Socrates Antigravity fallback]', err.message);
       const baseSlug = focusArea.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 24) || 'focus';
       return {
         source: 'offline-fallback',
@@ -568,6 +570,7 @@ Include exactly 3 steps.`;
       }));
       return { source: 'antigravity', ...data, steps };
     } catch (err) {
+      console.error('[Socrates Antigravity fallback]', err.message);
       const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 22) || 'topic';
       const steps = [
         {
@@ -639,6 +642,7 @@ Return JSON:
       const data = await this.promptJson({ prompt, model, effort, systemContext: agentInstructions });
       return { source: 'antigravity', ...data };
     } catch (err) {
+      console.error('[Socrates Antigravity fallback]', err.message);
       const len = userTrace.trim().split(/\s+/).length;
       const verdict = len >= 22 ? 'strong' : len >= 10 ? 'partial' : 'gap';
       return {
@@ -676,6 +680,7 @@ Return JSON:
       const data = await this.promptJson({ prompt, model, effort, systemContext: agentInstructions });
       return { source: 'antigravity', ...data };
     } catch (err) {
+      console.error('[Socrates Antigravity fallback]', err.message);
       return {
         source: 'offline-fallback',
         fallbackReason: err.message,
@@ -724,6 +729,7 @@ Return JSON:
       const data = await this.promptJson({ prompt, model, effort, systemContext: agentInstructions, timeoutMs: 50000 });
       return { source: 'antigravity', ...data };
     } catch (err) {
+      console.error('[Socrates Antigravity fallback]', err.message);
       // Split essay into sentences to create realistic, exact-substring annotations
       const sentences = essayText
         .split(/(?<=[.!?])\s+/)
@@ -781,6 +787,7 @@ Return JSON:
       const data = await this.promptJson({ prompt, model, effort, systemContext: agentInstructions });
       return { source: 'antigravity', ...data };
     } catch (err) {
+      console.error('[Socrates Antigravity fallback]', err.message);
       return {
         source: 'offline-fallback',
         fallbackReason: err.message,
@@ -823,6 +830,7 @@ Return JSON:
       const data = await this.promptJson({ prompt, model, effort, timeoutMs: 50000 });
       return { source: 'antigravity', ...data };
     } catch (err) {
+      console.error('[Socrates Antigravity fallback]', err.message);
       const stamp = new Date().toLocaleDateString();
       const weakLabel = weakNodes[0]?.label || 'intermediate causal links';
       const avg = profile.metrics?.averageRubricScore ?? 'N/A';
@@ -867,6 +875,7 @@ Return JSON:
         callout: data.callout || '',
       };
     } catch (err) {
+      console.error('[Socrates Antigravity fallback]', err.message);
       const topic = (topicTitle || 'this concept').trim();
       const q = (question || '').trim();
       const shortTopic = topic.split(/\s+/).slice(0, 3).join(' ');

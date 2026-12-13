@@ -73,7 +73,7 @@ export default function TopicClassroom({
   const [phase, setPhase] = useState(() => (initialMastery.allMastered ? 'post' : 'learn'));
   const [postTab, setPostTab] = useState(() => (topic?.judgement ? 'judge' : 'brief'));
 
-  // Floating morphing "Got it?" pill state
+  // Floating morphing "Explain it back" pill state
   const [pillHovered, setPillHovered] = useState(false);
   const [pillPinned, setPillPinned] = useState(false);
   const [pillFocused, setPillFocused] = useState(false);
@@ -487,7 +487,7 @@ export default function TopicClassroom({
               </div>
             )}
 
-            {/* Floating Morphing "Got it?" Pill / Panel (bottom-center) */}
+            {/* Floating Morphing "Explain it back" Pill / Panel (bottom-center) */}
             {currentStep && (
               <div
                 style={{
@@ -581,12 +581,12 @@ export default function TopicClassroom({
                             whiteSpace: 'nowrap',
                           }}
                         >
-                          <Sparkle
+                          <PenNib
                             size={14}
                             weight="light"
                             style={{ color: 'var(--accent)' }}
                           />
-                          <span>Got it?</span>
+                          <span>Explain it back</span>
                         </button>
                       )}
                     </motion.div>

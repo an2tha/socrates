@@ -71,7 +71,10 @@ export default function App() {
       setSdkStatus(data.sdkStatus);
       setWhisperStatus(data.whisperStatus);
       setIsDark(Boolean(data.shouldUseDarkColors));
-      if (data.topics?.[0]) setActiveTopicId(data.topics[0].id);
+      if (data.topics?.[0]) {
+        setActiveTopicId(data.topics[0].id);
+        if (data.profile?.onboarded) setSidebarOpen(false);
+      }
       setBootReady(true);
     }
     init();
@@ -200,6 +203,7 @@ export default function App() {
     setGraph(res.graph);
     setActiveTopicId(res.topic.id);
     setView('classroom');
+    setSidebarOpen(false);
     if (res.vectors) setRumination((prev) => ({ ...(prev || {}), vectors: res.vectors }));
   }
 
@@ -242,10 +246,6 @@ export default function App() {
   const activeAllMastered =
     activeSteps.length > 0 &&
     activeSteps.every((s) => activeTopic?.checkpoints?.[s.id]?.verdict === 'strong');
-  const activeChunkNumber = Math.min(
-    activeSteps.length,
-    Math.max(1, (activeTopic?.currentStepIndex || 0) + 1)
-  );
 
   return (
     <>
@@ -254,64 +254,85 @@ export default function App() {
 
       {bootReady && (
         <div className={`app-shell ${anySheetOpen ? 'sheet-open' : ''}`}>
-          {profile?.onboarded && sidebarOpen && (
-            <aside className="sidebar" aria-label="Workspace">
-              <div className="sidebar-top-drag" />
+          <AnimatePresence initial={false}>
+            {profile?.onboarded && sidebarOpen && (
+              <motion.aside
+                className="sidebar"
+                aria-label="Workspace"
+                initial={{ width: 0, opacity: 0, x: -16 }}
+                animate={{ width: 224, opacity: 1, x: 0 }}
+                exit={{ width: 0, opacity: 0, x: -16 }}
+                transition={{ type: 'spring', bounce: 0, duration: 0.32 }}
+                style={{ overflow: 'hidden' }}
+              >
+                <div className="sidebar-top-drag" />
 
-              <div className="sidebar-section">
-                <button
-                  type="button"
-                  className={`nav-item ${view === 'classroom' ? 'active' : ''}`}
-                  onClick={() => setView('classroom')}
+                <div
+                  style={{
+                    minWidth: 224,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    flex: 1,
+                    minHeight: 0,
+                  }}
                 >
-                  <BookOpen size={16} weight={view === 'classroom' ? 'regular' : 'light'} />
-                  <span>Classroom</span>
-                </button>
-                <button
-                  type="button"
-                  className={`nav-item ${view === 'graph' ? 'active' : ''}`}
-                  onClick={() => setView('graph')}
-                >
-                  <Compass size={16} weight={view === 'graph' ? 'regular' : 'light'} />
-                  <span>Graph</span>
-                  <span className="nav-meta">{graph.nodes?.length || 0}</span>
-                </button>
-                <button
-                  type="button"
-                  className={`nav-item ${view === 'rumination' ? 'active' : ''}`}
-                  onClick={() => setView('rumination')}
-                >
-                  <Brain size={16} weight={view === 'rumination' ? 'regular' : 'light'} />
-                  <span>Memory</span>
-                </button>
-              </div>
+                  <div className="sidebar-section">
+                    <button
+                      type="button"
+                      className={`nav-item ${view === 'classroom' ? 'active' : ''}`}
+                      onClick={() => setView('classroom')}
+                    >
+                      <BookOpen size={16} weight={view === 'classroom' ? 'regular' : 'light'} />
+                      <span>Classroom</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`nav-item ${view === 'graph' ? 'active' : ''}`}
+                      onClick={() => setView('graph')}
+                    >
+                      <Compass size={16} weight={view === 'graph' ? 'regular' : 'light'} />
+                      <span>Graph</span>
+                      <span className="nav-meta">{graph.nodes?.length || 0}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`nav-item ${view === 'rumination' ? 'active' : ''}`}
+                      onClick={() => setView('rumination')}
+                    >
+                      <Brain size={16} weight={view === 'rumination' ? 'regular' : 'light'} />
+                      <span>Memory</span>
+                    </button>
+                  </div>
 
-              <div className="sidebar-topics" style={{ marginTop: 8 }}>
-                {topics.map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    className={`nav-item ${view === 'classroom' && activeTopic?.id === t.id ? 'active' : ''}`}
-                    onClick={() => {
-                      setActiveTopicId(t.id);
-                      setView('classroom');
-                    }}
-                  >
-                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {t.title}
-                    </span>
-                  </button>
-                ))}
-              </div>
+                  <div className="sidebar-topics" style={{ marginTop: 8 }}>
+                    {topics.map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        className={`nav-item ${view === 'classroom' && activeTopic?.id === t.id ? 'active' : ''}`}
+                        onClick={() => {
+                          setActiveTopicId(t.id);
+                          setView('classroom');
+                          setSidebarOpen(false);
+                        }}
+                      >
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {t.title}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
 
-              <div className="sidebar-footer">
-                <button type="button" className="nav-item" onClick={() => setSettingsOpen(true)}>
-                  <GearSix size={16} weight="light" />
-                  <span>Settings</span>
-                </button>
-              </div>
-            </aside>
-          )}
+                  <div className="sidebar-footer">
+                    <button type="button" className="nav-item" onClick={() => setSettingsOpen(true)}>
+                      <GearSix size={16} weight="light" />
+                      <span>Settings</span>
+                    </button>
+                  </div>
+                </div>
+              </motion.aside>
+            )}
+          </AnimatePresence>
 
           <main className="main-pane">
             <header className="toolbar">
@@ -349,7 +370,7 @@ export default function App() {
                 </span>
               </div>
 
-              {profile?.onboarded && view === 'classroom' && activeTopic && activeSteps.length > 0 && (
+              {profile?.onboarded && view === 'classroom' && activeTopic && activeAllMastered && (
                 <div className="toolbar-center">
                   <span
                     style={{
@@ -358,19 +379,12 @@ export default function App() {
                       gap: 5,
                       fontSize: '0.76rem',
                       fontWeight: 500,
-                      color: activeAllMastered ? 'var(--status-green)' : 'var(--label-3)',
-                      fontVariantNumeric: 'tabular-nums',
+                      color: 'var(--status-green)',
                       letterSpacing: '-0.005em',
                     }}
                   >
-                    {activeAllMastered ? (
-                      <>
-                        <CheckCircle size={13} weight="light" />
-                        <span>Mastered</span>
-                      </>
-                    ) : (
-                      <span>{`Chunk ${activeChunkNumber} of ${activeSteps.length}`}</span>
-                    )}
+                    <CheckCircle size={13} weight="light" />
+                    <span>Mastered</span>
                   </span>
                 </div>
               )}

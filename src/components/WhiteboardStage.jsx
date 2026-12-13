@@ -34,8 +34,7 @@ export default function WhiteboardStage({
     liveUpdate?.bridgeLabel || step?.bridgeLabel || 'Mechanism';
   const conceptB =
     liveUpdate?.conceptB || step?.visualConceptB || step?.conceptB || 'Key Outcome';
-  const callout =
-    liveUpdate?.callout || step?.visualGap || step?.expectedTrace || '';
+  const liveCallout = liveUpdate?.callout || '';
   const spokenText = (liveUpdate?.spokenNote || step?.explanation || '').trim();
   const words = spokenText ? spokenText.split(/\s+/) : [];
 
@@ -134,54 +133,45 @@ export default function WhiteboardStage({
                     maxWidth: 720,
                   }}
                 >
-                  <motion.div
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.28, ease: SKETCH_EASE }}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 8,
-                    }}
-                  >
-                    <span
-                      className="t-caption"
+                  {(isMastered || liveUpdate?.version > 0) && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.28, ease: SKETCH_EASE }}
                       style={{
-                        fontWeight: 500,
-                        letterSpacing: '0.02em',
-                        color: 'var(--label-3)',
-                        fontVariantNumeric: 'tabular-nums',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 8,
                       }}
                     >
-                      {stepIndex + 1} / {Math.max(1, totalSteps)}
-                    </span>
-                    {isMastered && (
-                      <span
-                        className="t-caption"
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 4,
-                          color: 'var(--status-green)',
-                          fontWeight: 500,
-                        }}
-                      >
-                        <CheckCircle size={12} weight="light" />
-                        Mastered
-                      </span>
-                    )}
-                    {liveUpdate?.version > 0 && (
-                      <span
-                        className="t-caption"
-                        style={{
-                          color: 'var(--accent-text)',
-                          fontWeight: 500,
-                        }}
-                      >
-                        · Live answer
-                      </span>
-                    )}
-                  </motion.div>
+                      {isMastered && (
+                        <span
+                          className="t-caption"
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 4,
+                            color: 'var(--status-green)',
+                            fontWeight: 500,
+                          }}
+                        >
+                          <CheckCircle size={12} weight="light" />
+                          Mastered
+                        </span>
+                      )}
+                      {liveUpdate?.version > 0 && (
+                        <span
+                          className="t-caption"
+                          style={{
+                            color: 'var(--accent-text)',
+                            fontWeight: 500,
+                          }}
+                        >
+                          {isMastered ? '· Live answer' : 'Live answer'}
+                        </span>
+                      )}
+                    </motion.div>
+                  )}
 
                   <motion.h1
                     className="t-display"
@@ -218,10 +208,10 @@ export default function WhiteboardStage({
                   </svg>
                 </div>
 
-                {/* 2 & 3. Real-time SVG whiteboard diagram: 3 organic sketch nodes + curved arrows + callout */}
+                {/* 2. Real-time SVG whiteboard diagram: 3 organic sketch nodes + curved arrows */}
                 <div style={{ width: '100%', maxWidth: 840 }}>
                   <svg
-                    viewBox="0 0 840 248"
+                    viewBox="0 0 840 166"
                     width="100%"
                     role="img"
                     aria-label={`${conceptA} through ${bridgeLabel} to ${conceptB}`}
@@ -469,65 +459,10 @@ export default function WhiteboardStage({
                       </foreignObject>
                     </g>
 
-                    {/* 3. Subtle hand-drawn callout annotation beneath the bridge */}
-                    {callout && (
-                      <g>
-                        <motion.path
-                          d="M 422 154 C 420 172, 412 182, 396 188"
-                          fill="none"
-                          stroke="var(--accent)"
-                          strokeWidth="1.6"
-                          strokeDasharray="4 4"
-                          strokeLinecap="round"
-                          initial={{ pathLength: 0, opacity: 0 }}
-                          animate={{ pathLength: 1, opacity: 0.72 }}
-                          transition={{ delay: 1.25, duration: 0.36, ease: 'easeOut' }}
-                        />
-                        <motion.circle
-                          cx="422"
-                          cy="154"
-                          r="3"
-                          fill="var(--accent)"
-                          initial={{ scale: 0, opacity: 0 }}
-                          animate={{ scale: 1, opacity: 0.85 }}
-                          transition={{ delay: 1.25, duration: 0.2 }}
-                        />
-                        <foreignObject x="160" y="186" width="520" height="58">
-                          <motion.div
-                            initial={{ opacity: 0, y: 6 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            transition={{ delay: 1.36, duration: 0.32, ease: SKETCH_EASE }}
-                            style={{
-                              width: '100%',
-                              display: 'flex',
-                              justifyContent: 'center',
-                              textAlign: 'center',
-                              fontFamily: 'var(--font-ui)',
-                            }}
-                          >
-                            <span
-                              style={{
-                                display: 'inline-block',
-                                fontSize: '12.5px',
-                                fontWeight: 500,
-                                lineHeight: 1.4,
-                                color: 'var(--label-2)',
-                                padding: '4px 12px',
-                                borderRadius: 999,
-                                border: '1px dashed var(--hairline-strong)',
-                                background: 'var(--bg-surface)',
-                              }}
-                            >
-                              {callout}
-                            </span>
-                          </motion.div>
-                        </foreignObject>
-                      </g>
-                    )}
                   </svg>
                 </div>
 
-                {/* 4. Word-for-word animated teacher narration directly on the whiteboard */}
+                {/* 3. Word-for-word animated teacher narration directly below the diagram */}
                 {words.length > 0 && (
                   <p
                     style={{
@@ -557,6 +492,37 @@ export default function WhiteboardStage({
                       </motion.span>
                     ))}
                   </p>
+                )}
+
+                {/* 4. Subtle Ask-canvas callout beneath the explainer (never between diagram & explainer) */}
+                {liveCallout && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: 0.45, duration: 0.32, ease: SKETCH_EASE }}
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'center',
+                      textAlign: 'center',
+                      maxWidth: 640,
+                    }}
+                  >
+                    <span
+                      style={{
+                        display: 'inline-block',
+                        fontSize: '12.5px',
+                        fontWeight: 500,
+                        lineHeight: 1.4,
+                        color: 'var(--label-2)',
+                        padding: '4px 12px',
+                        borderRadius: 999,
+                        border: '1px dashed var(--hairline-strong)',
+                        background: 'var(--bg-surface)',
+                      }}
+                    >
+                      {liveCallout}
+                    </span>
+                  </motion.div>
                 )}
               </div>
             </motion.div>
