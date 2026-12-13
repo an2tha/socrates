@@ -212,6 +212,7 @@ function registerIpc() {
       examFormat: payload.examFormat || '',
       rubric: payload.rubric || '',
       attachments: payload.attachments || [],
+      attachmentsDir: vault.attachmentsDir,
       memoryContext,
       model: profile.sdk?.model,
       effort: profile.sdk?.effort,

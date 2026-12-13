@@ -426,7 +426,16 @@ class AntigravityService {
     }
   }
 
-  async promptJson({ prompt, model = 'gemini-4-neon-medium', effort = 'medium', systemContext = '', timeoutMs = 60000 }) {
+  async promptJson({
+    prompt,
+    model = 'gemini-4-neon-medium',
+    effort = 'medium',
+    systemContext = '',
+    timeoutMs = 60000,
+    sandbox = false,
+    mode = '',
+    addDirs = [],
+  }) {
     const fullPrompt = [
       systemContext ? `SYSTEM CONTEXT:\n${systemContext}\n` : '',
       'Respond ONLY with valid JSON. No markdown fences, no commentary outside the JSON object.',
@@ -436,6 +445,11 @@ class AntigravityService {
       .join('\n\n');
 
     const args = ['--output-format', 'text', '--disable-slash-commands'];
+    if (sandbox) args.push('--sandbox');
+    if (mode) args.push('--mode', mode);
+    for (const dir of addDirs || []) {
+      if (dir) args.push('--add-dir', dir);
+    }
     if (model) args.push('--model', model);
     const modelHasEffort = typeof model === 'string' && /-(low|medium|high|xhigh)$/i.test(model);
     if (effort && !modelHasEffort) args.push('--effort', effort);
@@ -525,8 +539,10 @@ Return a JSON object with:
     }
   }
 
-  async researchTopic({ title, scope = '', examFormat, rubric, attachments = [], memoryContext, model, effort, agentInstructions }) {
-    const prompt = `You are Socrates. Research the topic "${title}" for a learner targeting "${examFormat || 'Deep Mastery'}".
+  async researchTopic({ title, scope = '', examFormat, rubric, attachments = [], attachmentsDir = '', memoryContext, model, effort, agentInstructions }) {
+    const prompt = `You are Socrates, an expert researcher and visual whiteboard teacher.
+You have internet access (web search) and basic sandboxed commands available—use them to verify facts, check current curricula/standards, inspect attached PDFs or materials in the workspace, and ensure complete accuracy before returning your final JSON.
+Research the topic "${title}" for a learner targeting "${examFormat || 'Deep Mastery'}".
 Scope: ${scope || 'Core essentials'}
 Constraints / Rubric: ${rubric || 'Standard conceptual mastery + clear causal reasoning'}
 Relevant prior learner memory: ${memoryContext || 'None yet'}${formatAttachments(attachments)}
@@ -585,7 +601,16 @@ Return a JSON object with:
 Include exactly 3 steps, each with a distinct diagram structure.`;
 
     try {
-      const data = await this.promptJson({ prompt, model, effort, systemContext: agentInstructions, timeoutMs: 55000 });
+      const data = await this.promptJson({
+        prompt,
+        model,
+        effort,
+        systemContext: agentInstructions,
+        timeoutMs: 120000,
+        sandbox: true,
+        mode: 'auto',
+        addDirs: attachmentsDir ? [attachmentsDir] : [],
+      });
       const steps = (data.steps || []).map((s, idx) => ({
         ...s,
         id: s.id || `step-${idx + 1}`,
