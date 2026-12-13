@@ -1364,6 +1364,103 @@ Return JSON:
       };
     }
   }
+
+  async generateFastForward({ topicTitle, upcomingSteps = [], model, effort, agentInstructions }) {
+    const steps = (Array.isArray(upcomingSteps) ? upcomingSteps : []).slice(0, 4);
+    const stepList = steps
+      .map((s, idx) => `${idx + 1}. ${s.title || `Concept ${idx + 1}`}: ${s.explanation || ''}`)
+      .join('\n');
+
+    const prompt = `You are Socrates designing a rigorous "I already know this" fast-forward verification challenge.
+The learner claims they already master the next ${steps.length} upcoming concept(s) in "${topicTitle || 'this topic'}" and wants to skip ahead.
+Upcoming concepts to verify together:
+${stepList || '(No upcoming steps provided)'}
+
+CRITICAL RULES:
+- Design ONE hard, non-trivial edge-case, transfer, or counterfactual challenge that can ONLY be solved if the learner genuinely masters ALL ${steps.length} concept(s) above and how they interact.
+- NEVER ask trivial recall, definitions, or simple "what is X?" questions.
+- Force multi-step causal deduction, boundary-condition failure analysis, or novel transfer (AFB III level).
+- Keep the challenge razor-sharp: 1–2 sentences maximum.
+
+Return JSON:
+{
+  "challenge": "1-2 sentence hard edge-case / transfer / counterfactual question",
+  "expectedTrace": "Key reasoning steps and edge-case mechanisms required to pass"
+}`;
+
+    try {
+      const data = await this.promptJson({ prompt, model, effort, systemContext: agentInstructions });
+      return {
+        source: 'antigravity',
+        challenge: String(data.challenge || '').trim(),
+        expectedTrace: String(data.expectedTrace || '').trim(),
+        coversCount: steps.length,
+      };
+    } catch (err) {
+      console.error('[Socrates Antigravity fallback]', err.message);
+      const titles = steps.map((s) => s.title).filter(Boolean);
+      const joined = titles.length ? titles.join(', ') : topicTitle || 'these concepts';
+      const firstTitle = titles[0] || topicTitle || 'the governing mechanism';
+      const lastTitle = titles[titles.length - 1] || 'the resulting outcome';
+      return {
+        source: 'offline-fallback',
+        fallbackReason: err.message,
+        challenge: `Suppose the usual boundary condition behind ${firstTitle} is inverted while everything else in ${topicTitle || 'the system'} stays fixed—trace step by step how that breaks or alters ${lastTitle}, and identify which hidden assumption fails first.`,
+        expectedTrace: `Must explicitly connect ${joined}, trace the causal failure under the inverted boundary condition, and specify the mechanism that changes ${lastTitle}.`,
+        coversCount: steps.length,
+      };
+    }
+  }
+
+  async evaluateFastForward({ topicTitle, challenge, expectedTrace, userTrace, model, effort, agentInstructions }) {
+    const prompt = `You are Socrates strictly grading a learner's "I already know this" fast-forward challenge.
+NO SYCOPHANCY. Be rigorous and honest: pass the learner ONLY if they genuinely cracked the hard edge case with accurate, explicit causal reasoning covering the core mechanism. Hand-waving, vague buzzwords, or missing the edge case MUST fail.
+
+Topic: ${topicTitle || 'Current Topic'}
+Fast-Forward Challenge: ${challenge || ''}
+Required Reasoning Trace: ${expectedTrace || ''}
+Learner's Response:
+"""
+${userTrace || ''}
+"""
+
+Return JSON:
+{
+  "passed": true,
+  "feedback": "1-2 crisp sentences explaining why they genuinely cracked it or which specific edge case broke their answer"
+}`;
+
+    try {
+      const data = await this.promptJson({ prompt, model, effort, systemContext: agentInstructions });
+      return {
+        source: 'antigravity',
+        passed: Boolean(data.passed),
+        feedback:
+          String(data.feedback || '').trim() ||
+          (data.passed
+            ? 'You nailed the edge case and traced the full causal mechanism cleanly—fast-forwarding ahead.'
+            : 'Your answer skipped the core edge-case mechanism; let us walk through these steps quickly.'),
+      };
+    } catch (err) {
+      console.error('[Socrates Antigravity fallback]', err.message);
+      const words = String(userTrace || '')
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean);
+      const hasCausalLanguage = /\b(because|therefore|causes?|leads? to|breaks?|fails?|if|when|unless|prevents?|shifts?)\b/i.test(
+        String(userTrace || '')
+      );
+      const passed = words.length >= 24 && hasCausalLanguage;
+      return {
+        source: 'offline-fallback',
+        fallbackReason: err.message,
+        passed,
+        feedback: passed
+          ? `Your trace explicitly connected the causal mechanism and boundary shift in ${topicTitle || 'this topic'}—solid mastery, skipping ahead.`
+          : `That response is too compressed to verify the edge case in ${topicTitle || 'this topic'}—spell out the exact mechanism that fails when the boundary condition shifts.`,
+      };
+    }
+  }
 }
 
 module.exports = { AntigravityService };

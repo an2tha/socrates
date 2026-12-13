@@ -8,6 +8,7 @@ import {
   CaretRight,
   ChatCircleText,
   CheckCircle,
+  FastForward,
   Feather,
   LockSimple,
   PaperPlaneRight,
@@ -17,7 +18,7 @@ import {
   Warning,
   X,
 } from '@phosphor-icons/react';
-import { SPRING_UI } from '../lib/springs';
+import { SPRING_UI, SPRING_SHEET } from '../lib/springs';
 import WhiteboardStage from './WhiteboardStage';
 import VoiceMicButton from './VoiceMicButton';
 import JudgementView from './JudgementView';
@@ -70,6 +71,7 @@ export default function TopicClassroom({
   onRemoveAttachment,
   onSaveTopic,
   onEvaluateCheckpoint,
+  onFastForwardComplete,
   onShapeOutput,
   onJudgeEssay,
   onClarifyAnnotation,
@@ -107,6 +109,17 @@ export default function TopicClassroom({
   const [shaping, setShaping] = useState(false);
   const [judging, setJudging] = useState(false);
 
+  // Fast-forward edge-case check state
+  const [ffOpen, setFfOpen] = useState(false);
+  const [ffLoading, setFfLoading] = useState(false);
+  const [ffData, setFfData] = useState(null);
+  const [ffTrace, setFfTrace] = useState('');
+  const [ffSubmitting, setFfSubmitting] = useState(false);
+  const [ffFeedback, setFfFeedback] = useState('');
+  const [ffError, setFfError] = useState('');
+  const [ffBtnHovered, setFfBtnHovered] = useState(false);
+  const ffReqIdRef = useRef(0);
+
   useEffect(() => {
     const next = computeMastery(topic);
     const clampedIdx = Math.min(topic?.currentStepIndex || 0, next.highestUnlockedIndex);
@@ -124,7 +137,29 @@ export default function TopicClassroom({
     setPillPinned(false);
     setPillHovered(false);
     setPillFocused(false);
+    ffReqIdRef.current += 1;
+    setFfOpen(false);
+    setFfLoading(false);
+    setFfData(null);
+    setFfTrace('');
+    setFfSubmitting(false);
+    setFfFeedback('');
+    setFfError('');
   }, [topic?.id]);
+
+  useEffect(() => {
+    if (!ffOpen) return;
+    function handleKeyDown(e) {
+      if (e.key === 'Escape' && !ffSubmitting) {
+        ffReqIdRef.current += 1;
+        setFfOpen(false);
+        setFfLoading(false);
+        setFfError('');
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [ffOpen, ffSubmitting]);
 
   useEffect(() => {
     return () => {
@@ -390,6 +425,91 @@ export default function TopicClassroom({
       setPostTab('judge');
     } finally {
       setJudging(false);
+    }
+  }
+
+  function closeFastForward() {
+    if (ffSubmitting) return;
+    ffReqIdRef.current += 1;
+    setFfOpen(false);
+    setFfLoading(false);
+    setFfError('');
+  }
+
+  async function handleOpenFastForward() {
+    if (!currentStep) return;
+    collapsePill();
+    const reqId = ++ffReqIdRef.current;
+    setFfOpen(true);
+    setFfLoading(true);
+    setFfData(null);
+    setFfTrace('');
+    setFfFeedback('');
+    setFfError('');
+    try {
+      const api = window.socratez?.generateFastForward;
+      if (typeof api !== 'function') {
+        throw new Error('Fast-forward check is not available yet.');
+      }
+      const res = await api({
+        topicId: topic.id,
+        currentIndex: safeStepIdx,
+      });
+      if (reqId !== ffReqIdRef.current) return;
+      setFfData(res);
+    } catch (err) {
+      if (reqId !== ffReqIdRef.current) return;
+      setFfError(err?.message || 'Could not craft an edge-case check right now.');
+    } finally {
+      if (reqId === ffReqIdRef.current) {
+        setFfLoading(false);
+      }
+    }
+  }
+
+  async function handleSubmitFastForward(e) {
+    e?.preventDefault();
+    if (!ffTrace.trim() || !ffData || ffSubmitting) return;
+    setFfSubmitting(true);
+    setFfError('');
+    setFfFeedback('');
+    try {
+      const api = window.socratez?.evaluateFastForward;
+      if (typeof api !== 'function') {
+        throw new Error('Fast-forward evaluation is not available yet.');
+      }
+      const res = await api({
+        topicId: topic.id,
+        topicTitle: topic.title,
+        challenge: ffData.challenge,
+        expectedTrace: ffData.expectedTrace,
+        userTrace: ffTrace.trim(),
+        skipStepIds: ffData.skipStepIds,
+      });
+      if (res?.passed) {
+        onFastForwardComplete?.(res);
+        ffReqIdRef.current += 1;
+        setFfOpen(false);
+        setFfData(null);
+        setFfTrace('');
+        setFfFeedback('');
+        setPanelMode('prove');
+        setDirection(1);
+        if (typeof res.targetIndex === 'number') {
+          setStepIdx(res.targetIndex);
+        }
+        if (res.allMastered) {
+          setPhase('post');
+        }
+      } else {
+        setFfFeedback(
+          res?.feedback || 'Your explanation missed a key edge case. Try again or stay with this chunk.'
+        );
+      }
+    } catch (err) {
+      setFfError(err?.message || 'Could not evaluate your response right now.');
+    } finally {
+      setFfSubmitting(false);
     }
   }
 
@@ -662,7 +782,11 @@ export default function TopicClassroom({
                   transition={MORPH_SPRING}
                   onMouseEnter={handlePillMouseEnter}
                   onMouseLeave={handlePillMouseLeave}
-                  onFocus={() => setPillFocused(true)}
+                  onFocus={() => {
+                    if (!currentIsInfo || pillPinned) {
+                      setPillFocused(true);
+                    }
+                  }}
                   onBlur={handlePanelBlur}
                   onKeyDown={(e) => {
                     if (e.key === 'Escape') {
@@ -692,7 +816,11 @@ export default function TopicClassroom({
                           <button
                             type="button"
                             className="btn btn-primary"
-                            onClick={handleContinueInfoChunk}
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleContinueInfoChunk();
+                            }}
                             style={{
                               display: 'inline-flex',
                               alignItems: 'center',
@@ -1174,6 +1302,29 @@ export default function TopicClassroom({
                 </motion.div>
               </div>
             )}
+
+            {/* Quiet "I know this" Fast-Forward trigger (bottom-right) */}
+            {!allMastered && currentStep && (
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={handleOpenFastForward}
+                onMouseEnter={() => setFfBtnHovered(true)}
+                onMouseLeave={() => setFfBtnHovered(false)}
+                style={{
+                  position: 'absolute',
+                  bottom: 24,
+                  right: 24,
+                  zIndex: 20,
+                  fontSize: '0.78rem',
+                  color: ffBtnHovered ? 'var(--label)' : 'var(--label-3)',
+                  transition: 'color 140ms ease, background-color 100ms ease, transform 90ms ease-out',
+                }}
+              >
+                <FastForward size={14} weight="light" />
+                <span>I know this</span>
+              </button>
+            )}
           </motion.div>
         ) : (
           /* Post-Mastery Phase: unlocked ONLY when allMastered === true */
@@ -1509,6 +1660,252 @@ export default function TopicClassroom({
                 )}
               </AnimatePresence>
             </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Fast-Forward Edge-Case Challenge Sheet */}
+      <AnimatePresence>
+        {ffOpen && (
+          <motion.div
+            className="sheet-scrim"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={closeFastForward}
+          >
+            <motion.div
+              className="sheet-panel"
+              initial={{ opacity: 0, y: 18, rotateX: 6, scale: 0.97 }}
+              animate={{ opacity: 1, y: 0, rotateX: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 12, scale: 0.97 }}
+              transition={SPRING_SHEET}
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                maxWidth: 500,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 14,
+              }}
+            >
+              {ffLoading ? (
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 10,
+                    padding: '28px 12px',
+                    textAlign: 'center',
+                  }}
+                >
+                  <FastForward
+                    size={22}
+                    weight="light"
+                    style={{ color: 'var(--label-3)' }}
+                  />
+                  <span className="t-body" style={{ color: 'var(--label-2)' }}>
+                    Crafting an edge-case check…
+                  </span>
+                </div>
+              ) : ffError && !ffData ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 12,
+                    }}
+                  >
+                    <span className="t-title">Fast-forward check</span>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-icon"
+                      onClick={closeFastForward}
+                      aria-label="Close"
+                    >
+                      <X size={16} weight="light" />
+                    </button>
+                  </div>
+                  <p className="t-body" style={{ color: 'var(--status-red)', margin: 0 }}>
+                    {ffError}
+                  </p>
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      onClick={closeFastForward}
+                    >
+                      Back to whiteboard
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={handleOpenFastForward}
+                    >
+                      Try again
+                    </button>
+                  </div>
+                </div>
+              ) : ffData ? (
+                <form
+                  onSubmit={handleSubmitFastForward}
+                  style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'flex-start',
+                      justifyContent: 'space-between',
+                      gap: 12,
+                    }}
+                  >
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                      <span className="t-title">Fast-forward check</span>
+                      <span className="t-caption" style={{ color: 'var(--label-3)' }}>
+                        Pass this to skip {ffData.skipStepIds?.length || 0}{' '}
+                        {(ffData.skipStepIds?.length || 0) === 1 ? 'chunk' : 'chunks'}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-icon"
+                      onClick={closeFastForward}
+                      disabled={ffSubmitting}
+                      aria-label="Close"
+                    >
+                      <X size={16} weight="light" />
+                    </button>
+                  </div>
+
+                  <div
+                    className="t-body"
+                    style={{
+                      color: 'var(--label)',
+                      lineHeight: 1.55,
+                      padding: '12px 14px',
+                      borderRadius: 'var(--r-md)',
+                      background: 'var(--bg-subtle)',
+                      border: '1px solid var(--hairline)',
+                    }}
+                  >
+                    <RichText text={ffData.challenge} />
+                  </div>
+
+                  <div style={{ position: 'relative', display: 'flex' }}>
+                    <textarea
+                      className="textarea"
+                      rows={4}
+                      autoFocus
+                      style={{
+                        minHeight: 96,
+                        maxHeight: 200,
+                        paddingRight: 44,
+                        fontSize: '0.86rem',
+                      }}
+                      placeholder="Walk through your reasoning clearly…"
+                      value={ffTrace}
+                      disabled={ffSubmitting}
+                      onChange={(e) => setFfTrace(e.target.value)}
+                      onKeyDown={(e) => {
+                        if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                          handleSubmitFastForward(e);
+                        }
+                      }}
+                    />
+                    <div style={{ position: 'absolute', right: 8, bottom: 8 }}>
+                      <VoiceMicButton
+                        whisperStatus={whisperStatus}
+                        disabled={ffSubmitting}
+                        onTranscript={(text) =>
+                          setFfTrace((prev) => (prev ? `${prev} ${text}` : text))
+                        }
+                      />
+                    </div>
+                  </div>
+
+                  {ffError && (
+                    <p
+                      className="t-caption"
+                      style={{ color: 'var(--status-red)', margin: 0 }}
+                    >
+                      {ffError}
+                    </p>
+                  )}
+
+                  {ffFeedback && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={SPRING_UI}
+                      style={{
+                        padding: '10px 12px',
+                        borderRadius: 'var(--r-md)',
+                        background: 'var(--status-amber-bg)',
+                        border: '1px solid rgba(234, 88, 12, 0.28)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 4,
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 7,
+                          fontSize: '0.8rem',
+                          fontWeight: 600,
+                          color: 'var(--status-amber)',
+                        }}
+                      >
+                        <Warning size={14} weight="light" style={{ flexShrink: 0 }} />
+                        <span>Not quite — stay with this chunk</span>
+                      </div>
+                      <p
+                        className="t-caption"
+                        style={{
+                          color: 'var(--label)',
+                          margin: 0,
+                          paddingLeft: 21,
+                          lineHeight: 1.45,
+                        }}
+                      >
+                        {ffFeedback}
+                      </p>
+                    </motion.div>
+                  )}
+
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'flex-end',
+                      gap: 8,
+                      marginTop: 2,
+                    }}
+                  >
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      onClick={closeFastForward}
+                      disabled={ffSubmitting}
+                    >
+                      {ffFeedback ? 'Back to whiteboard' : 'Cancel'}
+                    </button>
+                    <button
+                      type="submit"
+                      className="btn btn-primary"
+                      disabled={ffSubmitting || !ffTrace.trim()}
+                    >
+                      <FastForward size={14} weight="light" />
+                      <span>{ffSubmitting ? 'Checking…' : 'Prove & Skip'}</span>
+                    </button>
+                  </div>
+                </form>
+              ) : null}
+            </motion.div>
           </motion.div>
         )}
       </AnimatePresence>

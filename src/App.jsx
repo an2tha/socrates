@@ -872,6 +872,10 @@ export default function App() {
                           onRemoveAttachment={handleRemoveAttachment}
                           onSaveTopic={handleSaveTopic}
                           onEvaluateCheckpoint={handleEvaluateCheckpoint}
+                          onFastForwardComplete={({ topics: nextTopics, graph: nextGraph }) => {
+                            if (nextTopics) setTopics(nextTopics);
+                            if (nextGraph) setGraph(nextGraph);
+                          }}
                           onShapeOutput={(payload) => window.socratez.shapeOutput(payload)}
                           onJudgeEssay={handleJudgeEssay}
                           onClarifyAnnotation={(payload) => window.socratez.clarifyAnnotation(payload)}

@@ -22,6 +22,8 @@ contextBridge.exposeInMainWorld('socratez', {
   deleteTopic: (id) => ipcRenderer.invoke('socratez:delete-topic', id),
   updateTopicMeta: (id, patch) => ipcRenderer.invoke('socratez:update-topic-meta', { id, patch }),
   evaluateCheckpoint: (payload) => ipcRenderer.invoke('socratez:evaluate-checkpoint', payload),
+  generateFastForward: (payload) => ipcRenderer.invoke('socratez:generate-fast-forward', payload),
+  evaluateFastForward: (payload) => ipcRenderer.invoke('socratez:evaluate-fast-forward', payload),
   shapeOutput: (payload) => ipcRenderer.invoke('socratez:shape-output', payload),
   judgeEssay: (payload) => ipcRenderer.invoke('socratez:judge-essay', payload),
   clarifyAnnotation: (payload) => ipcRenderer.invoke('socratez:clarify-annotation', payload),

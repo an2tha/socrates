@@ -436,6 +436,113 @@ function registerIpc() {
     };
   });
 
+  ipcMain.handle('socratez:generate-fast-forward', async (_e, payload) => {
+    const profile = vault.getProfile();
+    const rum = vault.getRuminationFiles();
+    const topic = vault.getTopic(payload.topicId);
+    if (!topic) throw new Error('Topic not found');
+
+    const steps = Array.isArray(topic.steps) ? topic.steps : [];
+    const checkpoints = topic.checkpoints || {};
+    const startIdx = Math.max(0, Number(payload.currentIndex) || 0);
+    const skipSteps = [];
+    for (let i = startIdx; i < steps.length && skipSteps.length < 4; i += 1) {
+      const step = steps[i];
+      if (step && checkpoints[step.id]?.verdict !== 'strong') {
+        skipSteps.push(step);
+      }
+    }
+
+    const res = await antigravity.generateFastForward({
+      topicTitle: topic.title || payload.topicTitle || '',
+      upcomingSteps: skipSteps.map((s) => ({
+        id: s.id,
+        title: s.title,
+        explanation: s.explanation || '',
+      })),
+      model: profile.sdk?.model,
+      effort: profile.sdk?.effort,
+      agentInstructions: rum.agentInstructions,
+    });
+
+    return {
+      ...res,
+      skipStepIds: skipSteps.map((s) => s.id),
+      skipTitles: skipSteps.map((s) => s.title),
+    };
+  });
+
+  ipcMain.handle('socratez:evaluate-fast-forward', async (_e, payload) => {
+    const profile = vault.getProfile();
+    const rum = vault.getRuminationFiles();
+    const topic = vault.getTopic(payload.topicId);
+
+    const res = await antigravity.evaluateFastForward({
+      topicTitle: topic?.title || payload.topicTitle || '',
+      challenge: payload.challenge,
+      expectedTrace: payload.expectedTrace,
+      userTrace: payload.userTrace,
+      model: profile.sdk?.model,
+      effort: profile.sdk?.effort,
+      agentInstructions: rum.agentInstructions,
+    });
+
+    if (res.passed && topic) {
+      const skipIds = Array.isArray(payload.skipStepIds) ? payload.skipStepIds : [];
+      const now = new Date().toISOString();
+      const nextCheckpoints = { ...(topic.checkpoints || {}) };
+      for (const id of skipIds) {
+        if (!id) continue;
+        nextCheckpoints[id] = {
+          verdict: 'strong',
+          fastForwarded: true,
+          userTrace: payload.userTrace,
+          feedback: res.feedback,
+          updatedAt: now,
+        };
+      }
+      topic.checkpoints = nextCheckpoints;
+
+      const steps = Array.isArray(topic.steps) ? topic.steps : [];
+      const firstUnmasteredIdx = steps.findIndex((s) => topic.checkpoints[s.id]?.verdict !== 'strong');
+      const allMastered = firstUnmasteredIdx === -1;
+      const targetIndex = allMastered ? Math.max(0, steps.length - 1) : firstUnmasteredIdx;
+      topic.currentStepIndex = targetIndex;
+      vault.saveTopic(topic);
+
+      const skippedSteps = steps.filter((s) => skipIds.includes(s.id));
+      const graph = vault.mergeGraphDelta({
+        nodes: skippedSteps.map((s) => ({
+          label: s.title,
+          topicId: payload.topicId,
+          kind: 'reasoning_trace',
+          confidence: 0.85,
+          summary: res.feedback,
+        })),
+        edges: skippedSteps.map((s) => ({
+          source: topic.title,
+          target: s.title,
+          weightDelta: 0.28,
+          relation: 'fast_forwarded',
+        })),
+      });
+
+      return {
+        ...res,
+        targetIndex,
+        allMastered,
+        topics: vault.listTopics(),
+        graph,
+      };
+    }
+
+    return {
+      ...res,
+      topics: vault.listTopics(),
+      graph: vault.getGraph(),
+    };
+  });
+
   ipcMain.handle('socratez:shape-output', async (_e, payload) => {
     const profile = vault.getProfile();
     const rum = vault.getRuminationFiles();
