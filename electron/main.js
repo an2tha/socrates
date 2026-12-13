@@ -413,6 +413,31 @@ function registerIpc() {
     return { ...res, rumination: updated };
   });
 
+  ipcMain.handle('socratez:quick-ruminate', async (_e, { preferenceText } = {}) => {
+    const profile = vault.getProfile();
+    const rum = vault.getRuminationFiles();
+    const res = await antigravity.quickRuminate({
+      preferenceText,
+      currentInstructions: rum.agentInstructions,
+      currentPlan: rum.learningPlan,
+      model: profile.sdk?.model,
+      effort: profile.sdk?.effort,
+    });
+
+    const rumination = vault.saveRuminationMarkdown({
+      agentInstructions: res.agentInstructions,
+      learningPlan: res.learningPlan,
+    });
+
+    return { ...res, rumination };
+  });
+
+  ipcMain.handle('socratez:reset-vault', () => {
+    const res = vault.resetVault();
+    nativeTheme.themeSource = 'system';
+    return { ...res, shouldUseDarkColors: nativeTheme.shouldUseDarkColors };
+  });
+
   ipcMain.handle('socratez:whisper-status', () => whisper.getStatus());
 
   ipcMain.handle('socratez:whisper-transcribe', (_e, payload) => {

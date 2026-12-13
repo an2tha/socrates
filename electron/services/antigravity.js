@@ -632,10 +632,23 @@ ${userTrace}
 Return JSON:
 {
   "verdict": "strong|partial|gap",
-  "feedback": "2-3 crisp sentences evaluating their reasoning trace",
-  "missingTrace": "The specific intermediate trace still weak or missing (empty string if strong)",
-  "followUpNudge": "One concise Socratic follow-up prompt",
-  "confidenceDelta": 0.15
+  "feedback": "1-2 crisp, human sentences explaining what clicked or what is missing",
+  "missingTrace": "Specific intermediate trace still weak or missing (empty string if strong)",
+  "followUpNudge": "One short conversational nudge",
+  "confidenceDelta": 0.15,
+  "boardDiff": {
+    "nodeUpdates": {
+      "start": { "status": "neutral|reinforced|corrected|removed", "label": "" },
+      "mechanism": { "status": "neutral|reinforced|corrected|removed", "label": "" },
+      "outcome": { "status": "neutral|reinforced|corrected|removed", "label": "" }
+    },
+    "addition": { "label": "Optional short 2-5 word added concept if missing (or empty string)", "tone": "orange|green" },
+    "pointer": {
+      "target": "start|mechanism|outcome",
+      "tone": "orange|green",
+      "note": "Short 3-6 word direct whiteboard callout pointing at that node"
+    }
+  }
 }`;
 
     try {
@@ -645,6 +658,36 @@ Return JSON:
       console.error('[Socrates Antigravity fallback]', err.message);
       const len = userTrace.trim().split(/\s+/).length;
       const verdict = len >= 22 ? 'strong' : len >= 10 ? 'partial' : 'gap';
+      const boardDiff =
+        verdict === 'strong'
+          ? {
+              nodeUpdates: {
+                start: { status: 'reinforced', label: '' },
+                mechanism: { status: 'reinforced', label: '' },
+                outcome: { status: 'reinforced', label: '' },
+              },
+              addition: { label: '', tone: 'green' },
+              pointer: { target: 'mechanism', tone: 'green', note: 'Solid causal link' },
+            }
+          : verdict === 'partial'
+            ? {
+                nodeUpdates: {
+                  start: { status: 'reinforced', label: '' },
+                  mechanism: { status: 'corrected', label: '' },
+                  outcome: { status: 'neutral', label: '' },
+                },
+                addition: { label: 'Missing causal step', tone: 'orange' },
+                pointer: { target: 'mechanism', tone: 'orange', note: 'Spell out this link' },
+              }
+            : {
+                nodeUpdates: {
+                  start: { status: 'neutral', label: '' },
+                  mechanism: { status: 'corrected', label: '' },
+                  outcome: { status: 'removed', label: '' },
+                },
+                addition: { label: 'Core mechanism needed', tone: 'orange' },
+                pointer: { target: 'mechanism', tone: 'orange', note: 'Start with the mechanism' },
+              };
       return {
         source: 'offline-fallback',
         fallbackReason: err.message,
@@ -656,6 +699,7 @@ Return JSON:
         missingTrace: verdict === 'strong' ? '' : expectedTrace || 'Explicit intermediate causal step',
         followUpNudge: `What single piece of evidence would disprove your trace for ${stepTitle}?`,
         confidenceDelta: verdict === 'strong' ? 0.2 : 0.1,
+        boardDiff,
       };
     }
   }
@@ -842,6 +886,62 @@ Return JSON:
         learningPlan: `${currentPlan.trim()}\n\n## Next Priority (${stamp})\n- Strengthen thin interconnection around **${weakLabel}** via a cold recall prompt before starting new material.\n`,
         sessionLogMarkdown: `# Rumination Log (${stamp})\n\n- **Average Rubric Score:** ${avg}\n- **Weak Nodes:** ${weakNodes.length}\n- **Thin Traces:** ${weakEdges.length}\n- **Action:** Updated \`agent-instructions.md\` and \`learning-plan.md\` to nudge explicit causal bridging.\n`,
         nudgedTraces: [weakLabel],
+      };
+    }
+  }
+
+  async quickRuminate({ preferenceText, currentInstructions = '', currentPlan = '', model, effort }) {
+    const trimmedPref = String(preferenceText || '').trim();
+    const prompt = `You are Socrates updating your tutoring style from a learner's meta-learning preference.
+Weave this preference cleanly into agent-instructions.md and learning-plan.md while keeping productive struggle and hard performance anchors intact.
+
+Learner preference:
+"""
+${trimmedPref}
+"""
+
+Current agent-instructions.md:
+"""
+${currentInstructions}
+"""
+
+Current learning-plan.md:
+"""
+${currentPlan}
+"""
+
+Return JSON:
+{
+  "summary": "1 concise sentence describing how interaction style was updated",
+  "agentInstructions": "Full updated Markdown for agent-instructions.md",
+  "learningPlan": "Full updated Markdown for learning-plan.md"
+}`;
+
+    try {
+      const data = await this.promptJson({ prompt, model, effort, timeoutMs: 20000 });
+      return {
+        source: 'antigravity',
+        summary: data.summary || 'Updated interaction style.',
+        agentInstructions:
+          typeof data.agentInstructions === 'string' && data.agentInstructions.trim()
+            ? data.agentInstructions
+            : currentInstructions,
+        learningPlan:
+          typeof data.learningPlan === 'string' && data.learningPlan.trim()
+            ? data.learningPlan
+            : currentPlan,
+      };
+    } catch (err) {
+      console.error('[Socrates Antigravity fallback]', err.message);
+      const updatedInstructions = trimmedPref
+        ? `${currentInstructions.trim()}\n\n## Learner Interaction Preference\n- ${trimmedPref}\n`
+        : currentInstructions;
+      return {
+        source: 'offline-fallback',
+        fallbackReason: err.message,
+        summary: 'Updated interaction style.',
+        agentInstructions: updatedInstructions,
+        learningPlan: currentPlan,
       };
     }
   }

@@ -28,6 +28,8 @@ contextBridge.exposeInMainWorld('socratez', {
   searchVectors: (query) => ipcRenderer.invoke('socratez:search-vectors', query),
   saveRuminationMarkdown: (payload) => ipcRenderer.invoke('socratez:save-rumination-md', payload),
   runRumination: () => ipcRenderer.invoke('socratez:run-rumination'),
+  quickRuminate: (preferenceText) => ipcRenderer.invoke('socratez:quick-ruminate', { preferenceText }),
+  resetVault: () => ipcRenderer.invoke('socratez:reset-vault'),
   whisperStatus: () => ipcRenderer.invoke('socratez:whisper-status'),
   whisperTranscribe: (payload) => ipcRenderer.invoke('socratez:whisper-transcribe', payload),
   openVault: () => ipcRenderer.invoke('socratez:open-vault'),

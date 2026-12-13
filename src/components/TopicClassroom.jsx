@@ -233,6 +233,7 @@ export default function TopicClassroom({
         userTrace: traceInput.trim(),
         attachments,
       });
+      collapsePill();
     } finally {
       setChecking(false);
     }
@@ -262,6 +263,7 @@ export default function TopicClassroom({
           ...res,
           question,
           version: (prev[currentStep.id]?.version || 0) + 1,
+          updatedAt: Date.now(),
         },
       }));
       setAskInput('');
@@ -346,6 +348,7 @@ export default function TopicClassroom({
               stepIndex={safeStepIdx}
               totalSteps={steps.length}
               liveUpdate={currentLiveUpdate}
+              checkpoint={savedCheckpoint}
               isMastered={currentMastered}
             />
 
@@ -540,8 +543,8 @@ export default function TopicClassroom({
                             alignItems: 'center',
                             gap: 8,
                             border: 'none',
-                            background: 'transparent',
-                            color: 'var(--label)',
+                            background: 'var(--status-green-bg)',
+                            color: 'var(--status-green)',
                             font: 'inherit',
                             fontSize: '0.84rem',
                             fontWeight: 600,
@@ -557,7 +560,7 @@ export default function TopicClassroom({
                             style={{ color: 'var(--status-green)' }}
                           />
                           <span>
-                            {isLastStep ? 'Mastered · Complete Topic' : 'Mastered · Next'}
+                            {isLastStep ? 'Mastered · Complete' : 'Mastered · Next'}
                           </span>
                           <ArrowRight size={14} weight="light" />
                         </button>

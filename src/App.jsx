@@ -26,6 +26,8 @@ import KnowledgeGraphView from './components/KnowledgeGraphView';
 import RuminationView from './components/RuminationView';
 import NewTopicModal from './components/NewTopicModal';
 import SettingsModal from './components/SettingsModal';
+import MetaLearningModal from './components/MetaLearningModal';
+import RuminatingOverlay from './components/RuminatingOverlay';
 import FileDropOverlay from './components/FileDropOverlay';
 import { SPRING_POPOVER, SPRING_SHEET } from './lib/springs';
 
@@ -63,6 +65,8 @@ export default function App() {
   const [activeTopicId, setActiveTopicId] = useState(null);
   const [newTopicOpen, setNewTopicOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [metaLearningOpen, setMetaLearningOpen] = useState(false);
+  const [isQuickRuminating, setIsQuickRuminating] = useState(false);
 
   // Topic context menu, inline rename, edit sheet, and archived disclosure
   const [contextMenu, setContextMenu] = useState(null);
@@ -294,6 +298,50 @@ export default function App() {
     return res;
   }
 
+  async function handleQuickRuminate(preferenceText) {
+    setMetaLearningOpen(false);
+    setIsQuickRuminating(true);
+    const minDelay = new Promise((resolve) => setTimeout(resolve, 900));
+    try {
+      const [res] = await Promise.all([
+        window.socratez.quickRuminate(preferenceText),
+        minDelay,
+      ]);
+      if (res?.rumination) {
+        setRumination(res.rumination);
+      } else if (
+        res &&
+        (res.userMd !== undefined || res.soulMd !== undefined || res.vectors !== undefined)
+      ) {
+        setRumination(res);
+      }
+    } catch (err) {
+      await minDelay;
+      console.error('Quick rumination failed:', err);
+    } finally {
+      setIsQuickRuminating(false);
+    }
+  }
+
+  async function handleResetVault() {
+    const res = await window.socratez.resetVault();
+    setProfile(res?.profile ?? null);
+    setTopics(res?.topics ?? []);
+    setGraph(res?.graph ?? { nodes: [], edges: [] });
+    setRumination(res?.rumination ?? null);
+    setActiveTopicId(null);
+    setAttachments([]);
+    setView('classroom');
+    setContextMenu(null);
+    setRenamingId(null);
+    setEditingTopic(null);
+    setShowArchived(false);
+    if (res && typeof res.shouldUseDarkColors === 'boolean') {
+      setIsDark(res.shouldUseDarkColors);
+    }
+    setSettingsOpen(false);
+  }
+
   function handleOpenTopic(id) {
     setActiveTopicId(id);
     setView('classroom');
@@ -404,7 +452,7 @@ export default function App() {
   const archivedTopics = topics.filter((t) => t.archived);
   const activeTopic =
     topics.find((t) => t.id === activeTopicId) || activeTopics[0] || topics[0] || null;
-  const anySheetOpen = newTopicOpen || settingsOpen || Boolean(editingTopic);
+  const anySheetOpen = newTopicOpen || settingsOpen || metaLearningOpen || Boolean(editingTopic);
 
   function renderSidebarTopic(t) {
     if (renamingId === t.id) {
@@ -646,15 +694,27 @@ export default function App() {
                   title={sdkStatus?.connected ? 'Antigravity connected' : 'Antigravity offline'}
                 />
                 {profile?.onboarded && (
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-icon"
-                    onClick={() => setNewTopicOpen(true)}
-                    title="New Topic (⌘N)"
-                    aria-label="New Topic"
-                  >
-                    <Plus size={16} weight="light" />
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      onClick={() => setMetaLearningOpen(true)}
+                      title="Meta-learning"
+                      aria-label="Meta-learning"
+                    >
+                      <SlidersHorizontal size={15} weight="light" />
+                      <span>Meta</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-icon"
+                      onClick={() => setNewTopicOpen(true)}
+                      title="New Topic (⌘N)"
+                      aria-label="New Topic"
+                    >
+                      <Plus size={16} weight="light" />
+                    </button>
+                  </>
                 )}
               </div>
             </header>
@@ -804,9 +864,21 @@ export default function App() {
             onProfileUpdate={handleProfileUpdate}
             onRecheckSdk={handleRecheckSdk}
             onOpenVault={() => window.socratez.openVault()}
+            onResetVault={handleResetVault}
           />
         )}
       </AnimatePresence>
+
+      <AnimatePresence>
+        {metaLearningOpen && (
+          <MetaLearningModal
+            onClose={() => setMetaLearningOpen(false)}
+            onSubmit={handleQuickRuminate}
+          />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>{isQuickRuminating && <RuminatingOverlay />}</AnimatePresence>
 
       {/* Topic Right-Click Context Menu */}
       <AnimatePresence>

@@ -370,6 +370,45 @@ class VaultService {
       addedAt: new Date().toISOString(),
     };
   }
+
+  resetVault() {
+    const clearDir = (dir) => {
+      if (!fs.existsSync(dir)) return;
+      for (const entry of fs.readdirSync(dir)) {
+        fs.rmSync(path.join(dir, entry), { recursive: true, force: true });
+      }
+    };
+
+    clearDir(this.topicsDir);
+    clearDir(this.attachmentsDir);
+    clearDir(this.sessionsDir);
+
+    const filesToRemove = [
+      path.join(this.vaultDir, 'vectors.json'),
+      path.join(this.vaultDir, 'graph.json'),
+      path.join(this.vaultDir, 'profile.json'),
+      path.join(this.ruminationDir, 'agent-instructions.md'),
+      path.join(this.ruminationDir, 'learning-plan.md'),
+    ];
+
+    for (const filePath of filesToRemove) {
+      if (fs.existsSync(filePath)) {
+        fs.rmSync(filePath, { force: true });
+      }
+    }
+
+    this.ensureStructure();
+    this.vectorStore.entries = [];
+    this.vectorStore.save();
+    this.vectorStore.load();
+
+    return {
+      profile: this.getProfile(),
+      topics: [],
+      graph: this.getGraph(),
+      rumination: this.getRuminationFiles(),
+    };
+  }
 }
 
 module.exports = { VaultService, slugify };

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { motion } from 'motion/react';
 import { X, CheckCircle, WarningCircle, ArrowsClockwise, FolderOpen, Microphone } from '@phosphor-icons/react';
 import { SPRING_SHEET } from '../lib/springs';
@@ -11,14 +12,29 @@ export default function SettingsModal({
   onProfileUpdate,
   onRecheckSdk,
   onOpenVault,
+  onResetVault,
 }) {
+  const [confirmingReset, setConfirmingReset] = useState(false);
+  const [resetting, setResetting] = useState(false);
+
+  async function handleConfirmReset() {
+    if (resetting || !onResetVault) return;
+    setResetting(true);
+    try {
+      await onResetVault();
+      onClose();
+    } finally {
+      setResetting(false);
+    }
+  }
+
   return (
     <motion.div
       className="sheet-scrim"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      onClick={onClose}
+      onClick={() => !resetting && onClose()}
     >
       <motion.div
         className="sheet-panel"
@@ -128,6 +144,77 @@ export default function SettingsModal({
             <FolderOpen size={15} weight="light" />
             <span>Open Vault</span>
           </button>
+        </div>
+
+        {/* Reset All Knowledge & Projects */}
+        <div
+          style={{
+            borderTop: '1px solid var(--separator)',
+            paddingTop: 14,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 10,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+            <div>
+              <div className="t-heading">Reset All Knowledge &amp; Projects</div>
+              {!confirmingReset && (
+                <p className="t-caption">Clear all projects, knowledge graph, and memory.</p>
+              )}
+            </div>
+            {!confirmingReset && (
+              <button
+                type="button"
+                className="btn"
+                style={{ color: 'var(--status-red)', flexShrink: 0 }}
+                onClick={() => setConfirmingReset(true)}
+              >
+                Reset Everything
+              </button>
+            )}
+          </div>
+
+          {confirmingReset && (
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 10,
+                padding: '10px 12px',
+                borderRadius: 'var(--r-md)',
+                background: 'var(--bg-subtle)',
+                border: '1px solid var(--separator)',
+              }}
+            >
+              <p className="t-body" style={{ margin: 0 }}>
+                Purge all projects, knowledge graph, and memory back to base settings?
+              </p>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => setConfirmingReset(false)}
+                  disabled={resetting}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={resetting}
+                  onClick={handleConfirmReset}
+                  style={{
+                    background: 'var(--status-red)',
+                    color: '#fff',
+                    borderColor: 'var(--status-red)',
+                  }}
+                >
+                  {resetting ? 'Resetting…' : 'Confirm Reset'}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </motion.div>
     </motion.div>
