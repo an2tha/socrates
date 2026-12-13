@@ -30,6 +30,27 @@ function parseViewBox(viewBoxStr) {
   return { x: 0, y: 0, width: 840, height: 280 };
 }
 
+function sanitizeSvgMarkup(markup) {
+  if (typeof markup !== 'string' || !markup.trim()) return '';
+  let clean = markup.trim();
+  const outerSvgMatch = clean.match(/^<svg\b[^>]*>([\s\S]*?)<\/svg>$/i);
+  if (outerSvgMatch) {
+    clean = outerSvgMatch[1];
+  }
+  clean = clean
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
+    .replace(/<script\b[^>]*\/?>/gi, '')
+    .replace(/<iframe\b[^>]*>[\s\S]*?<\/iframe>/gi, '')
+    .replace(/<iframe\b[^>]*\/?>/gi, '')
+    .replace(/<object\b[^>]*>[\s\S]*?<\/object>/gi, '')
+    .replace(/<object\b[^>]*\/?>/gi, '')
+    .replace(/<embed\b[^>]*>[\s\S]*?<\/embed>/gi, '')
+    .replace(/<embed\b[^>]*\/?>/gi, '')
+    .replace(/\s+on\w+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/javascript\s*:/gi, '');
+  return clean.trim();
+}
+
 function estimatePathMidpoint(d) {
   const nums = String(d || '').match(/-?\d*\.?\d+/g)?.map(Number) || [];
   if (nums.length >= 4) {
@@ -249,14 +270,22 @@ export default function WhiteboardStage({
   const diffVersion = checkpoint?.updatedAt || 'none';
 
   // Resolve custom agent-generated diagram (or synthesize clean fallback for older topics)
+  const hasDiagramContent = (d) =>
+    Boolean(
+      d &&
+        ((Array.isArray(d.elements) && d.elements.length > 0) ||
+          sanitizeSvgMarkup(d.svgMarkup).length > 0)
+    );
+
   const rawDiagram =
-    (liveUpdate?.diagram?.elements?.length ? liveUpdate.diagram : null) ||
-    (step?.diagram?.elements?.length ? step.diagram : null) ||
+    (hasDiagramContent(liveUpdate?.diagram) ? liveUpdate.diagram : null) ||
+    (hasDiagramContent(step?.diagram) ? step.diagram : null) ||
     (step ? synthesizeFallbackDiagram(step, liveUpdate, isMastered) : null);
 
   const viewBoxStr = rawDiagram?.viewBox || '0 0 840 280';
   const vb = parseViewBox(viewBoxStr);
-  const elements = rawDiagram?.elements || [];
+  const elements = Array.isArray(rawDiagram?.elements) ? rawDiagram.elements : [];
+  const safeSvgMarkup = sanitizeSvgMarkup(rawDiagram?.svgMarkup);
 
   // Map element IDs to their geometry for pointer targeting
   const geometryById = new Map();
@@ -299,6 +328,13 @@ export default function WhiteboardStage({
       pointerGeo = last.geo;
       resolvedPointerTargetId = last.el.id;
     }
+  }
+  if (!pointerGeo && (pointerTargetKey || pointerNote) && safeSvgMarkup) {
+    pointerGeo = {
+      cx: vb.x + vb.width / 2,
+      cy: vb.y + vb.height / 2,
+      topY: vb.y + 36,
+    };
   }
 
   const hasPointer = Boolean(pointerGeo && pointerNote);
@@ -1167,6 +1203,18 @@ export default function WhiteboardStage({
                         </marker>
                       ))}
                     </defs>
+
+                    {/* Custom agent-generated SVG markup */}
+                    {safeSvgMarkup && (
+                      <motion.g
+                        key={`${drawKey}-svg`}
+                        initial={{ opacity: 0, scale: 0.96 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        transition={{ duration: 0.52, ease: SKETCH_EASE }}
+                        style={{ color: 'var(--label)', transformOrigin: 'center' }}
+                        dangerouslySetInnerHTML={{ __html: safeSvgMarkup }}
+                      />
+                    )}
 
                     {/* Agent-generated custom diagram elements */}
                     {elements.map((el, idx) => renderDiagramElement(el, idx))}

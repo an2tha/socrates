@@ -740,12 +740,17 @@ STRICTLY FORBIDDEN: Do NOT use a generic 3-box "Start -> Mechanism -> Outcome" t
 
 Diagram JSON schema & layout rules:
 - "viewBox": always "0 0 840 280"
-- "elements": 4 to 9 elements per diagram, choosing from:
+- "svgMarkup": OPTIONAL raw inner SVG string for real domain-specific illustrations directly inside the 0 0 840 280 viewBox (e.g., DNA double helix with base-pair rungs, restriction enzyme cutting sticky ends, plasmid ring, neuron synapse, reaction coordinate curve, geometric proof).
+  - Use clean SVG primitives only: <path>, <circle>, <ellipse>, <line>, <rect>, <polygon>, <g>, <text>.
+  - Style strokes/fills with currentColor, #007aff, #16a34a, or #ea580c (with clean stroke-width and fill="none" where appropriate).
+  - STRICT SECURITY/BOUNDS: NO <script> tags, NO event handlers, NO external URLs, and keep ALL coordinates inside x: 20..820, y: 16..264.
+  - You can combine "svgMarkup" (for rich custom illustrations) with optional "elements" (for labeled callout boxes/circles/arrows that boardDiff can target).
+- "elements": optional array (0 to 9 elements when paired with svgMarkup, or 4 to 9 elements when used alone), choosing from:
   - { "id": "e1", "type": "box", "x": 60, "y": 90, "w": 180, "h": 64, "label": "Short Label", "sublabel": "optional tiny tag", "role": "primary|accent|muted" }
   - { "id": "e2", "type": "circle", "cx": 420, "cy": 130, "r": 46, "label": "Node", "sublabel": "", "role": "primary|accent|muted" }
   - { "id": "e3", "type": "path", "d": "M 248 122 Q 305 84 368 122", "stroke": "ink|accent|muted", "dashed": false, "arrow": true, "label": "optional short arrow label", "labelX": 308, "labelY": 88 }
   - { "id": "e4", "type": "text", "x": 420, "y": 36, "text": "Short annotation", "size": 12, "role": "muted|accent|ink" }
-- Keep ALL coordinates comfortably inside x: 30..810, y: 24..256.
+- Keep ALL element coordinates comfortably inside x: 30..810, y: 24..256.
 - Keep every label concise (<= 24 chars).
 - NEVER overlap boxes or circles. Give generous spacing so arrows and labels stay crisp and legible.
 
@@ -756,14 +761,15 @@ Return a JSON object with:
     {
       "id": "step-1",
       "title": "Short step title",
-      "explanation": "ONLY 1-2 crisp, conversational, human sentences—like a great teacher speaking at a whiteboard, NOT a textbook paragraph.",
-      "checkpointPrompt": "A single direct, human question that forces thinking before moving on.",
+      "explanation": "ONE single atomic idea in 1 crisp, conversational sentence (max ~25 words)—like a great teacher speaking at a whiteboard, NOT a textbook paragraph.",
+      "checkpointPrompt": "ONE surgical, direct check question testing that single atomic idea before moving on.",
       "expectedTrace": "The key reasoning step the learner should surface",
       "visualConceptA": "Short label A",
       "visualConceptB": "Short label B",
       "visualGap": "Common misconception",
       "diagram": {
         "viewBox": "0 0 840 280",
+        "svgMarkup": "<g stroke=\"currentColor\" fill=\"none\" stroke-width=\"2\"><!-- optional domain-specific SVG primitives inside x:20..820 y:16..264 --></g>",
         "elements": [
           { "id": "e1", "type": "box", "x": 60, "y": 90, "w": 180, "h": 64, "label": "Short Label", "sublabel": "optional tiny tag", "role": "primary" },
           { "id": "e2", "type": "circle", "cx": 420, "cy": 130, "r": 46, "label": "Node", "sublabel": "", "role": "accent" },
@@ -782,7 +788,7 @@ Return a JSON object with:
     { "source": "slug1", "target": "slug2", "weight": 0.35, "relation": "connects" }
   ]
 }
-Include exactly 3 steps, each with a distinct diagram structure.`;
+Generate 18 to 24 ultra-tiny, atomic bite-sized chunks ("steps") covering the topic thoroughly from foundations to nuance and edge cases. Each chunk must teach ONE single atomic idea in 1 crisp sentence (max ~25 words) with ONE surgical check question and a distinct, topic-specific diagram (using custom svgMarkup wherever a real domain illustration clarifies the concept).`;
 
     try {
       const data = await this.promptJsonStream({
@@ -790,7 +796,7 @@ Include exactly 3 steps, each with a distinct diagram structure.`;
         model,
         effort,
         systemContext: agentInstructions,
-        timeoutMs: 240000,
+        timeoutMs: 300000,
         sandbox: true,
         mode: 'auto',
         addDirs: attachmentsDir ? [attachmentsDir] : [],
@@ -799,7 +805,14 @@ Include exactly 3 steps, each with a distinct diagram structure.`;
       const steps = (data.steps || []).map((s, idx) => ({
         ...s,
         id: s.id || `step-${idx + 1}`,
-        diagram: s.diagram && Array.isArray(s.diagram.elements) ? s.diagram : null,
+        diagram:
+          s.diagram && (Array.isArray(s.diagram.elements) || (typeof s.diagram.svgMarkup === 'string' && s.diagram.svgMarkup.trim()))
+            ? {
+                viewBox: s.diagram.viewBox || '0 0 840 280',
+                ...s.diagram,
+                elements: Array.isArray(s.diagram.elements) ? s.diagram.elements : [],
+              }
+            : null,
         canvasHtml: buildInteractiveCanvasHtml(
           s.title || title,
           s.visualConceptA || title,
@@ -1186,7 +1199,12 @@ Also sketch a UNIQUE, bespoke "diagram" tailored specifically to the learner's q
 
 Diagram JSON schema & layout rules:
 - "viewBox": "0 0 840 280"
-- "elements": 4 to 9 elements inside x: 30..810, y: 24..256, concise labels (<= 24 chars), NEVER overlap boxes/circles:
+- "svgMarkup": OPTIONAL raw inner SVG string for real domain-specific illustrations directly inside the 0 0 840 280 viewBox (e.g., DNA double helix with base-pair rungs, restriction enzyme cutting sticky ends, plasmid ring, neuron synapse, reaction coordinate curve, geometric proof).
+  - Use clean SVG primitives only: <path>, <circle>, <ellipse>, <line>, <rect>, <polygon>, <g>, <text>.
+  - Style strokes/fills with currentColor, #007aff, #16a34a, or #ea580c.
+  - STRICT SECURITY/BOUNDS: NO <script> tags, NO event handlers, NO external URLs, and keep ALL coordinates inside x: 20..820, y: 16..264.
+  - You can combine "svgMarkup" (for rich custom illustrations) with optional "elements" (for labeled callout boxes/circles/arrows that boardDiff can target).
+- "elements": optional array (0 to 9 elements when paired with svgMarkup, or 4 to 9 elements when used alone) inside x: 30..810, y: 24..256, concise labels (<= 24 chars), NEVER overlap boxes/circles:
   - { "id": "e1", "type": "box", "x": 60, "y": 90, "w": 180, "h": 64, "label": "Short Label", "sublabel": "optional tiny tag", "role": "primary|accent|muted" }
   - { "id": "e2", "type": "circle", "cx": 420, "cy": 130, "r": 46, "label": "Node", "sublabel": "", "role": "primary|accent|muted" }
   - { "id": "e3", "type": "path", "d": "M 248 122 Q 305 84 368 122", "stroke": "ink|accent|muted", "dashed": false, "arrow": true, "label": "optional short arrow label", "labelX": 308, "labelY": 88 }
@@ -1201,6 +1219,7 @@ Return JSON:
   "callout": "Short 4-7 word whiteboard annotation",
   "diagram": {
     "viewBox": "0 0 840 280",
+    "svgMarkup": "<g stroke=\"currentColor\" fill=\"none\" stroke-width=\"2\"><!-- optional domain-specific SVG primitives inside x:20..820 y:16..264 --></g>",
     "elements": [
       { "id": "e1", "type": "circle", "cx": 220, "cy": 140, "r": 46, "label": "Focus Node", "sublabel": "", "role": "accent" },
       { "id": "e2", "type": "box", "x": 460, "y": 60, "w": 200, "h": 58, "label": "Case A", "sublabel": "", "role": "primary" },
@@ -1212,6 +1231,16 @@ Return JSON:
 
     try {
       const data = await this.promptJson({ prompt, model, effort, systemContext: agentInstructions });
+      const rawDiagram = data.diagram;
+      const diagram =
+        rawDiagram &&
+        (Array.isArray(rawDiagram.elements) || (typeof rawDiagram.svgMarkup === 'string' && rawDiagram.svgMarkup.trim()))
+          ? {
+              viewBox: rawDiagram.viewBox || '0 0 840 280',
+              ...rawDiagram,
+              elements: Array.isArray(rawDiagram.elements) ? rawDiagram.elements : [],
+            }
+          : null;
       return {
         source: 'antigravity',
         spokenNote: data.spokenNote || '',
@@ -1219,7 +1248,7 @@ Return JSON:
         conceptB: data.conceptB || '',
         bridgeLabel: data.bridgeLabel || '',
         callout: data.callout || '',
-        diagram: data.diagram || null,
+        diagram,
       };
     } catch (err) {
       console.error('[Socrates Antigravity fallback]', err.message);

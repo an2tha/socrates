@@ -5,6 +5,7 @@ import {
   ArrowRight,
   BookOpen,
   CaretLeft,
+  CaretRight,
   ChatCircleText,
   CheckCircle,
   Feather,
@@ -122,6 +123,7 @@ export default function TopicClassroom({
   }, []);
 
   const { steps, isStepMastered, allMastered, highestUnlockedIndex } = computeMastery(topic);
+  const masteredCount = steps.reduce((acc, s) => acc + (isStepMastered(s.id) ? 1 : 0), 0);
 
   const safeStepIdx = Math.max(0, Math.min(stepIdx, highestUnlockedIndex));
   const currentStep = steps[safeStepIdx] || steps[0];
@@ -395,85 +397,157 @@ export default function TopicClassroom({
                   </button>
                 )}
 
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
-                  {steps.map((s, idx) => {
-                    const mastered = isStepMastered(s.id);
-                    const active = idx === safeStepIdx;
-                    const locked = idx > highestUnlockedIndex;
+                {steps.length > 7 ? (
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <div
+                      style={{
+                        width: 72,
+                        height: 4,
+                        borderRadius: 999,
+                        background: 'var(--hairline-strong)',
+                        overflow: 'hidden',
+                        flexShrink: 0,
+                      }}
+                      aria-hidden="true"
+                    >
+                      <motion.div
+                        initial={false}
+                        animate={{ width: `${(masteredCount / steps.length) * 100}%` }}
+                        transition={SPRING_UI}
+                        style={{
+                          height: '100%',
+                          borderRadius: 999,
+                          background:
+                            masteredCount > 0 ? 'var(--status-green)' : 'var(--label)',
+                        }}
+                      />
+                    </div>
 
-                    if (locked) {
-                      return (
-                        <button
-                          key={s.id}
-                          type="button"
-                          disabled
+                    <span
+                      style={{
+                        fontSize: '0.73rem',
+                        fontWeight: 500,
+                        fontVariantNumeric: 'tabular-nums',
+                        color: 'var(--label-2)',
+                        lineHeight: 1,
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {safeStepIdx + 1} / {steps.length}
+                    </span>
+
+                    {safeStepIdx < highestUnlockedIndex ? (
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-icon"
+                        onClick={() => goToStep(safeStepIdx + 1)}
+                        title="Next unlocked chunk"
+                        aria-label="Next unlocked chunk"
+                        style={{ width: 20, height: 20, minWidth: 20, minHeight: 20, padding: 0 }}
+                      >
+                        <CaretRight size={12} weight="light" />
+                      </button>
+                    ) : (
+                      !currentMastered && (
+                        <span
                           title="Master the current chunk to unlock"
-                          aria-label={`${s.title} (locked)`}
+                          aria-label="Next chunk locked"
                           style={{
                             display: 'inline-flex',
                             alignItems: 'center',
                             justifyContent: 'center',
                             width: 16,
                             height: 16,
-                            border: 'none',
-                            borderRadius: 999,
-                            background: 'transparent',
                             color: 'var(--label-3)',
-                            opacity: 0.45,
-                            cursor: 'not-allowed',
-                            padding: 0,
+                            opacity: 0.55,
                           }}
                         >
                           <LockSimple size={11} weight="light" />
-                        </button>
-                      );
-                    }
+                        </span>
+                      )
+                    )}
+                  </div>
+                ) : (
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                    {steps.map((s, idx) => {
+                      const mastered = isStepMastered(s.id);
+                      const active = idx === safeStepIdx;
+                      const locked = idx > highestUnlockedIndex;
 
-                    if (mastered && !active) {
+                      if (locked) {
+                        return (
+                          <button
+                            key={s.id}
+                            type="button"
+                            disabled
+                            title="Master the current chunk to unlock"
+                            aria-label={`${s.title} (locked)`}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              width: 16,
+                              height: 16,
+                              border: 'none',
+                              borderRadius: 999,
+                              background: 'transparent',
+                              color: 'var(--label-3)',
+                              opacity: 0.45,
+                              cursor: 'not-allowed',
+                              padding: 0,
+                            }}
+                          >
+                            <LockSimple size={11} weight="light" />
+                          </button>
+                        );
+                      }
+
+                      if (mastered && !active) {
+                        return (
+                          <button
+                            key={s.id}
+                            type="button"
+                            onClick={() => goToStep(idx)}
+                            title={`Review: ${s.title}`}
+                            aria-label={`Review ${s.title}`}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              width: 16,
+                              height: 16,
+                              border: 'none',
+                              borderRadius: 999,
+                              background: 'transparent',
+                              color: 'var(--status-green)',
+                              cursor: 'pointer',
+                              padding: 0,
+                            }}
+                          >
+                            <CheckCircle size={14} weight="light" />
+                          </button>
+                        );
+                      }
+
                       return (
                         <button
                           key={s.id}
                           type="button"
                           onClick={() => goToStep(idx)}
-                          title={`Review: ${s.title}`}
-                          aria-label={`Review ${s.title}`}
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            width: 16,
-                            height: 16,
-                            border: 'none',
-                            borderRadius: 999,
-                            background: 'transparent',
-                            color: 'var(--status-green)',
-                            cursor: 'pointer',
-                            padding: 0,
-                          }}
-                        >
-                          <CheckCircle size={14} weight="light" />
-                        </button>
+                          title={s.title}
+                          aria-label={s.title}
+                          aria-current={active ? 'step' : undefined}
+                          className={`step-dot ${active ? 'active' : ''}`}
+                          style={
+                            active && mastered
+                              ? { background: 'var(--status-green)' }
+                              : undefined
+                          }
+                        />
                       );
-                    }
-
-                    return (
-                      <button
-                        key={s.id}
-                        type="button"
-                        onClick={() => goToStep(idx)}
-                        title={s.title}
-                        aria-label={s.title}
-                        aria-current={active ? 'step' : undefined}
-                        className={`step-dot ${active ? 'active' : ''}`}
-                        style={
-                          active && mastered
-                            ? { background: 'var(--status-green)' }
-                            : undefined
-                        }
-                      />
-                    );
-                  })}
-                </div>
+                    })}
+                  </div>
+                )}
 
                 {allMastered && (
                   <button
