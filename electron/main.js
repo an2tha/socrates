@@ -1,5 +1,13 @@
-const { app, BrowserWindow, ipcMain, Menu, nativeTheme, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, nativeImage, nativeTheme, shell } = require('electron');
 const path = require('path');
+
+const APP_NAME = 'Socrates';
+const APP_ICON_PATH = path.join(__dirname, '..', 'assets', 'icon.png');
+
+app.setName(APP_NAME);
+if (process.platform === 'win32') {
+  app.setAppUserModelId('com.socrates.app');
+}
 const { VaultService } = require('./services/vault');
 const { createAgentService } = require('./services/codex');
 const { WhisperService } = require('./services/whisper');
@@ -29,19 +37,19 @@ function buildAppMenu() {
     ...(isMac
       ? [
           {
-            label: app.name,
+            label: APP_NAME,
             submenu: [
-              { role: 'about' },
+              { role: 'about', label: `About ${APP_NAME}` },
               { type: 'separator' },
               { label: 'Settings…', accelerator: 'CmdOrCtrl+,', click: () => sendMenuAction('open-settings') },
               { type: 'separator' },
               { role: 'services' },
               { type: 'separator' },
-              { role: 'hide' },
+              { role: 'hide', label: `Hide ${APP_NAME}` },
               { role: 'hideOthers' },
               { role: 'unhide' },
               { type: 'separator' },
-              { role: 'quit' },
+              { role: 'quit', label: `Quit ${APP_NAME}` },
             ],
           },
         ]
@@ -106,7 +114,8 @@ function createWindow() {
     height: 820,
     minWidth: 860,
     minHeight: 600,
-    title: 'Socrates',
+    title: APP_NAME,
+    icon: APP_ICON_PATH,
     ...(isMac
       ? {
           titleBarStyle: 'hiddenInset',
@@ -128,6 +137,11 @@ function createWindow() {
   } else {
     mainWindow.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
   }
+
+  mainWindow.on('page-title-updated', (event) => {
+    event.preventDefault();
+    mainWindow.setTitle(APP_NAME);
+  });
 
   mainWindow.on('closed', () => {
     mainWindow = null;
@@ -852,6 +866,18 @@ function registerIpc() {
 }
 
 app.whenReady().then(() => {
+  if (process.platform === 'darwin') {
+    const dockIcon = nativeImage.createFromPath(APP_ICON_PATH);
+    if (!dockIcon.isEmpty() && app.dock) {
+      app.dock.setIcon(dockIcon);
+    }
+    app.setAboutPanelOptions({
+      applicationName: APP_NAME,
+      applicationVersion: app.getVersion(),
+      iconPath: APP_ICON_PATH,
+    });
+  }
+
   vault = new VaultService(path.join(app.getPath('userData'), 'vault'));
   antigravity = createAgentService(() => vault.getProfile(), { workingDirectory: app.getPath('userData') });
   whisper = new WhisperService();

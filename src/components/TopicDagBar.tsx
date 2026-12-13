@@ -79,164 +79,43 @@ export default function TopicDagBar({
       ref={containerRef}
       style={{
         position: 'relative',
-        display: 'flex',
-        flexDirection: 'column',
+        display: 'inline-flex',
+        alignItems: 'center',
         gap: 8,
-        padding: '8px 14px',
-        borderBottom: '1px solid var(--hairline)',
-        background: 'var(--bg-surface)',
       }}
     >
-      {/* Main horizontal DAG strip */}
-      <div
+      {/* Compact floating DAG map button */}
+      <button
+        type="button"
+        onClick={() => setPopoverOpen((v) => !v)}
+        aria-expanded={popoverOpen}
+        aria-label="Toggle prerequisite map"
+        title="Concept dependency map"
         style={{
-          display: 'flex',
+          display: 'inline-flex',
           alignItems: 'center',
-          gap: 8,
-          minWidth: 0,
+          gap: 6,
+          height: 32,
+          padding: '0 11px',
+          borderRadius: 999,
+          border: popoverOpen ? '1px solid var(--accent)' : '1px solid var(--hairline)',
+          background: popoverOpen ? 'var(--accent-tint)' : 'var(--glass-popover)',
+          backdropFilter: 'blur(16px)',
+          WebkitBackdropFilter: 'blur(16px)',
+          color: popoverOpen ? 'var(--accent-text)' : 'var(--label-2)',
+          fontFamily: 'var(--font-ui)',
+          fontSize: '0.76rem',
+          fontWeight: 500,
+          cursor: 'pointer',
+          boxShadow: '0 1px 4px rgba(0, 0, 0, 0.04)',
+          transition: 'border-color 140ms ease, color 140ms ease, background 140ms ease',
         }}
       >
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 4,
-            overflowX: 'auto',
-            scrollbarWidth: 'none',
-            flex: 1,
-            minWidth: 0,
-            padding: '2px 0',
-          }}
-        >
-          {steps.map((step, idx) => {
-            const state = getStepState(step, stepById, checkpoints, activeStepId);
-            const isCurrent = step.id === activeStepId;
-            const prereqs = getPrereqIds(step).filter((pid) => stepById.has(pid));
-
-            let bg = 'transparent';
-            let border = '1px solid var(--hairline-strong)';
-            let color = 'var(--label)';
-            let opacity = 1;
-            let fontWeight = 460;
-
-            if (isCurrent) {
-              bg = 'var(--accent-tint)';
-              border = '1px solid var(--accent)';
-              color = 'var(--accent-text)';
-              fontWeight = 560;
-            } else if (state === 'mastered') {
-              bg = 'var(--bg-subtle)';
-              border = '1px solid var(--hairline)';
-              color = 'var(--label)';
-            } else if (state === 'locked') {
-              bg = 'transparent';
-              border = '1px dashed var(--hairline)';
-              color = 'var(--label-3)';
-              opacity = 0.7;
-            }
-
-            const titleText = step.title || `Step ${idx + 1}`;
-            const prereqNames = prereqs
-              .map((pid) => stepById.get(pid)?.title || pid)
-              .join(', ');
-
-            return (
-              <div
-                key={step.id}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 4,
-                  flexShrink: 0,
-                }}
-              >
-                <button
-                  type="button"
-                  onClick={() => onSelectStep?.(step.id)}
-                  title={
-                    prereqNames
-                      ? `${titleText} · Requires: ${prereqNames}`
-                      : titleText
-                  }
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    padding: '4px 10px',
-                    borderRadius: 999,
-                    background: bg,
-                    border,
-                    color,
-                    opacity,
-                    fontWeight,
-                    fontSize: '0.76rem',
-                    lineHeight: 1.25,
-                    fontFamily: 'var(--font-ui)',
-                    cursor: 'pointer',
-                    whiteSpace: 'nowrap',
-                    transition: 'background-color 140ms ease, border-color 140ms ease, opacity 140ms ease',
-                  }}
-                >
-                  {state === 'mastered' ? (
-                    <span
-                      className="status-dot green"
-                      style={{ width: 6, height: 6 }}
-                      aria-label="Mastered"
-                    />
-                  ) : state === 'locked' ? (
-                    <LockSimple size={11} weight="light" />
-                  ) : (
-                    <span
-                      style={{
-                        width: 6,
-                        height: 6,
-                        borderRadius: '50%',
-                        border: isCurrent
-                          ? '1.5px solid var(--accent)'
-                          : '1.5px solid var(--label-3)',
-                        background: isCurrent ? 'var(--accent)' : 'transparent',
-                        flexShrink: 0,
-                      }}
-                    />
-                  )}
-                  <span style={{ maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {titleText}
-                  </span>
-                </button>
-
-                {idx < steps.length - 1 ? (
-                  <ArrowRight
-                    size={11}
-                    weight="light"
-                    style={{ color: 'var(--label-3)', flexShrink: 0 }}
-                  />
-                ) : null}
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Dependency popover toggle */}
-        <button
-          type="button"
-          className="btn btn-ghost"
-          onClick={() => setPopoverOpen((v) => !v)}
-          aria-expanded={popoverOpen}
-          aria-label="Toggle prerequisite map"
-          style={{
-            flexShrink: 0,
-            padding: '4px 9px',
-            fontSize: '0.75rem',
-            color: popoverOpen ? 'var(--accent-text)' : 'var(--label-2)',
-            background: popoverOpen ? 'var(--accent-tint)' : undefined,
-          }}
-        >
-          <GitBranch size={13} weight="light" />
-          <span>
-            {masteredCount}/{steps.length}
-          </span>
-        </button>
-      </div>
+        <GitBranch size={14} weight="light" />
+        <span>
+          {masteredCount}/{steps.length}
+        </span>
+      </button>
 
       {/* Calm cyan prerequisite-refresher pill when routed back */}
       {routedFromStepId ? (

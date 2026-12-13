@@ -1,0 +1,145 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 420" width="1280" height="420">
+  <defs>
+    <linearGradient id="canvasBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="60%" stop-color="#f7f7fa"/>
+      <stop offset="100%" stop-color="#ececf2"/>
+    </linearGradient>
+
+    <radialGradient id="blueWash" cx="18%" cy="22%" r="55%">
+      <stop offset="0%" stop-color="#007aff" stop-opacity="0.11"/>
+      <stop offset="100%" stop-color="#007aff" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="amberWash" cx="84%" cy="82%" r="48%">
+      <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.09"/>
+      <stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
+    </radialGradient>
+
+    <linearGradient id="iconSurface" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="55%" stop-color="#f7f7fa"/>
+      <stop offset="100%" stop-color="#e9e9ef"/>
+    </linearGradient>
+
+    <linearGradient id="inkGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2c2c2e"/>
+      <stop offset="100%" stop-color="#0d0d0f"/>
+    </linearGradient>
+
+    <linearGradient id="accentGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1a8cff"/>
+      <stop offset="100%" stop-color="#0066d6"/>
+    </linearGradient>
+
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#1d1d1f" stroke-opacity="0.05" stroke-width="1"/>
+    </pattern>
+
+    <clipPath id="bannerClip">
+      <rect x="0" y="0" width="1280" height="420" rx="24"/>
+    </clipPath>
+
+    <clipPath id="iconClip">
+      <rect x="128" y="106" width="208" height="208" rx="48"/>
+    </clipPath>
+
+    <filter id="iconShadow" x="-15%" y="-15%" width="130%" height="140%">
+      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#000000" flood-opacity="0.14"/>
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#000000" flood-opacity="0.07"/>
+    </filter>
+
+    <filter id="letterShadow" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="8" stdDeviation="7" flood-color="#1d1d1f" flood-opacity="0.20"/>
+    </filter>
+
+    <filter id="strokeGlow" x="-15%" y="-40%" width="130%" height="220%">
+      <feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#007aff" flood-opacity="0.28"/>
+    </filter>
+  </defs>
+
+  <g clip-path="url(#bannerClip)">
+    <!-- Base daylight background + whiteboard grid -->
+    <rect width="1280" height="420" fill="url(#canvasBg)"/>
+    <rect width="1280" height="420" fill="url(#grid)"/>
+    <rect width="1280" height="420" fill="url(#blueWash)"/>
+    <rect width="1280" height="420" fill="url(#amberWash)"/>
+
+    <!-- Subtle ambient whiteboard geometry (right side) -->
+    <g opacity="0.22" fill="none">
+      <path d="M 760 360 Q 940 160 1120 235 T 1280 120" stroke="#86868b" stroke-width="1.6" stroke-dasharray="7 8"/>
+      <circle cx="1110" cy="112" r="46" stroke="#007aff" stroke-width="1.4"/>
+      <polygon points="1030,270 1072,294 1072,342 1030,366 988,342 988,294" stroke="#86868b" stroke-width="1.4" stroke-linejoin="round"/>
+      <polygon points="1165,245 1215,332 1115,332" stroke="#86868b" stroke-width="1.4" stroke-linejoin="round"/>
+    </g>
+
+    <!-- 3D App Icon on left -->
+    <g filter="url(#iconShadow)">
+      <rect x="128" y="106" width="208" height="208" rx="48" fill="url(#iconSurface)"/>
+    </g>
+    <g clip-path="url(#iconClip)">
+      <rect x="128" y="106" width="208" height="208" fill="url(#grid)"/>
+      <rect x="129.5" y="107.5" width="205" height="205" rx="46.5" fill="none" stroke="#ffffff" stroke-opacity="0.92" stroke-width="2.5"/>
+      <rect x="128.5" y="106.5" width="207" height="207" rx="47.5" fill="none" stroke="#000000" stroke-opacity="0.09" stroke-width="1"/>
+    </g>
+    <g filter="url(#letterShadow)">
+      <text
+        x="222"
+        y="236"
+        text-anchor="middle"
+        font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', system-ui, sans-serif"
+        font-size="112"
+        font-weight="800"
+        letter-spacing="-4"
+        fill="url(#inkGrad)"
+      >S</text>
+      <circle cx="271" cy="228" r="10" fill="url(#accentGrad)"/>
+    </g>
+    <g filter="url(#strokeGlow)">
+      <path d="M 178 265 Q 232 253 286 263" fill="none" stroke="url(#accentGrad)" stroke-width="8.5" stroke-linecap="round"/>
+    </g>
+
+    <!-- Wordmark & Tagline -->
+    <text
+      x="388"
+      y="204"
+      font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', system-ui, sans-serif"
+      font-size="84"
+      font-weight="700"
+      letter-spacing="-3"
+      fill="url(#inkGrad)"
+    >Socrates<tspan fill="url(#accentGrad)">.</tspan></text>
+
+    <!-- Signature underline beneath wordmark -->
+    <g filter="url(#strokeGlow)">
+      <path d="M 392 224 Q 548 210 704 222" fill="none" stroke="url(#accentGrad)" stroke-width="5.5" stroke-linecap="round"/>
+    </g>
+
+    <text
+      x="390"
+      y="268"
+      font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif"
+      font-size="24"
+      font-weight="500"
+      fill="#6e6e73"
+    >Active Socratic learning. Local-first. Productive struggle required.</text>
+
+    <!-- Minimal feature pills -->
+    <g font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="14" font-weight="600" fill="#1d1d1f">
+      <rect x="390" y="294" width="136" height="32" rx="16" fill="#ffffff" fill-opacity="0.88" stroke="#000000" stroke-opacity="0.09"/>
+      <text x="458" y="315" text-anchor="middle">DAG Curriculum</text>
+
+      <rect x="538" y="294" width="144" height="32" rx="16" fill="#ffffff" fill-opacity="0.88" stroke="#000000" stroke-opacity="0.09"/>
+      <text x="610" y="315" text-anchor="middle">Knowledge Graph</text>
+
+      <rect x="694" y="294" width="166" height="32" rx="16" fill="#ffffff" fill-opacity="0.88" stroke="#000000" stroke-opacity="0.09"/>
+      <text x="777" y="315" text-anchor="middle">Antigravity &amp; Codex</text>
+
+      <rect x="872" y="294" width="128" height="32" rx="16" fill="#ffffff" fill-opacity="0.88" stroke="#000000" stroke-opacity="0.09"/>
+      <text x="936" y="315" text-anchor="middle">Local Whisper</text>
+    </g>
+
+    <!-- Crisp outer border -->
+    <rect x="0.75" y="0.75" width="1278.5" height="418.5" rx="23.25" fill="none" stroke="#000000" stroke-opacity="0.09" stroke-width="1.5"/>
+  </g>
+</svg>

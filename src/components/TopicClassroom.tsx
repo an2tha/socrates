@@ -590,16 +590,14 @@ export default function TopicClassroom({
               isRemedial={Boolean(currentStep?.isRemedial)}
             />
 
-            {/* DAG Dependency Strip & Prerequisite Routing Indicator (top-center) */}
+            {/* Compact DAG Map Trigger (top-right, next to Replay) */}
             {steps.length > 1 && (
               <div
                 style={{
                   position: 'absolute',
-                  top: 14,
-                  left: '50%',
-                  transform: 'translateX(-50%)',
+                  top: 16,
+                  right: 60,
                   zIndex: 18,
-                  maxWidth: 'calc(100% - 160px)',
                 }}
               >
                 <TopicDagBar
