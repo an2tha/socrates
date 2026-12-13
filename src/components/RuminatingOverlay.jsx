@@ -51,6 +51,18 @@ export default function RuminatingOverlay({
     (max, a) => (typeof a.chunkCount === 'number' ? Math.max(max, a.chunkCount) : max),
     0
   );
+  const isResearchMode = ariaLabel.toLowerCase().includes('research');
+  const hasActiveActivity = recentActivities.some((a) => a.state === 'ACTIVE');
+
+  const synthesisStages = [
+    subtitle ? `Synthesizing curriculum for ${subtitle}…` : 'Synthesizing curriculum…',
+    'Designing custom SVG diagrams & schematics…',
+    'Breaking concepts into 20+ atomic micro-chunks…',
+    'Crafting surgical mastery checkpoints…',
+    'Mapping interconnections to your Knowledge Graph…',
+  ];
+  const stageIndex = Math.floor(elapsedSec / 9) % synthesisStages.length;
+  const showFallbackActivePill = isResearchMode && !hasActiveActivity && elapsedSec >= 2;
 
   useEffect(() => {
     const start = Date.now();
@@ -328,7 +340,7 @@ export default function RuminatingOverlay({
             : `${elapsedSec}s elapsed`}
         </div>
 
-        {recentActivities.length > 0 && (
+        {(recentActivities.length > 0 || showFallbackActivePill) && (
           <div
             style={{
               display: 'flex',
@@ -414,6 +426,57 @@ export default function RuminatingOverlay({
                   </motion.div>
                 );
               })}
+
+              {showFallbackActivePill && (
+                <motion.div
+                  key={`synth-stage-${stageIndex}`}
+                  layout
+                  initial={{ opacity: 0, y: 8, scale: 0.96 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -6, scale: 0.96 }}
+                  transition={ACTIVITY_SPRING}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    padding: '6px 13px',
+                    borderRadius: 999,
+                    background: 'var(--glass-popover)',
+                    backdropFilter: 'blur(12px)',
+                    WebkitBackdropFilter: 'blur(12px)',
+                    border: '1px solid var(--hairline-strong)',
+                    boxShadow: '0 2px 10px rgba(0, 0, 0, 0.05)',
+                    fontSize: '0.78rem',
+                    color: 'var(--label)',
+                    maxWidth: 520,
+                    minWidth: 0,
+                  }}
+                >
+                  <PenNib size={14} weight="light" style={{ flexShrink: 0, color: 'var(--accent)' }} />
+                  <span
+                    style={{
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                      minWidth: 0,
+                    }}
+                  >
+                    {synthesisStages[stageIndex]}
+                  </span>
+                  <motion.span
+                    aria-hidden="true"
+                    animate={{ opacity: [0.35, 1, 0.35], scale: [0.85, 1.15, 0.85] }}
+                    transition={{ repeat: Infinity, duration: 1.2, ease: 'easeInOut' }}
+                    style={{
+                      width: 6,
+                      height: 6,
+                      borderRadius: '50%',
+                      background: 'var(--accent)',
+                      flexShrink: 0,
+                    }}
+                  />
+                </motion.div>
+              )}
             </AnimatePresence>
           </div>
         )}
