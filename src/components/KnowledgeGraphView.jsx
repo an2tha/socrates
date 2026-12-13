@@ -236,8 +236,8 @@ export default function KnowledgeGraphView({ graph, onNewTopic }) {
                   dy="4"
                   fontSize="11.5"
                   fontWeight="600"
-                  fill={isSelected ? '#ffffff' : 'var(--label)'}
-                  style={{ pointerEvents: 'none' }}
+                  fill={isSelected ? 'var(--accent-on-fill)' : 'var(--label)'}
+                  style={{ pointerEvents: 'none', fontFamily: 'var(--font-serif)' }}
                 >
                   {n.label.length > 18 ? `${n.label.slice(0, 17)}…` : n.label}
                 </text>

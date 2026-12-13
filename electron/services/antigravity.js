@@ -100,28 +100,28 @@ function buildInteractiveCanvasHtml(title, conceptA, conceptB, misconception) {
   body {
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
     background: transparent;
-    color: #1d1d1f;
-    padding: 14px;
+    color: #141413;
+    padding: 14px 16px;
     user-select: none;
   }
   @media (prefers-color-scheme: dark) {
-    body { color: #f5f5f7; }
-    .card { background: #242426; border-color: rgba(255,255,255,0.12); }
-    .pill { background: rgba(255,255,255,0.08); color: #f5f5f7; }
-    .note { color: #a1a1a6; }
+    body { color: #f2efe9; }
+    .note { color: #a8a39a; }
+    button { border-color: rgba(242,239,233,0.22); }
+    button.active { background: #f2efe9; color: #161513; border-color: #f2efe9; }
   }
   .wrap { display: flex; flex-direction: column; gap: 12px; }
   .bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  .title { font-size: 13px; font-weight: 600; }
+  .title { font-family: "New York", "Iowan Old Style", Georgia, serif; font-size: 14px; font-weight: 600; }
   .controls { display: flex; gap: 6px; }
   button {
-    font: inherit; font-size: 12px; font-weight: 500; padding: 5px 10px;
-    border-radius: 7px; border: 1px solid rgba(120,120,128,0.28);
-    background: rgba(120,120,128,0.12); color: inherit; cursor: pointer;
+    font: inherit; font-size: 11.5px; font-weight: 500; padding: 4px 10px;
+    border-radius: 4px; border: 1px solid rgba(20,20,19,0.22);
+    background: transparent; color: inherit; cursor: pointer;
   }
-  button.active { background: #0066d6; color: #fff; border-color: #0066d6; }
-  canvas { width: 100%; height: 210px; border-radius: 10px; border: 1px solid rgba(120,120,128,0.22); display: block; }
-  .note { font-size: 12px; line-height: 1.45; color: #515155; }
+  button.active { background: #141413; color: #fbfaf7; border-color: #141413; }
+  canvas { width: 100%; height: 220px; border-radius: 4px; border: 1px solid rgba(120,115,105,0.24); display: block; }
+  .note { font-family: "New York", Georgia, serif; font-size: 13px; line-height: 1.5; color: #57544e; }
 </style>
 </head>
 <body>
@@ -129,12 +129,12 @@ function buildInteractiveCanvasHtml(title, conceptA, conceptB, misconception) {
     <div class="bar">
       <span class="title">${safeTitle}</span>
       <div class="controls">
-        <button id="btn-solid" class="active">Causal Trace</button>
-        <button id="btn-gap">Spot the Gap</button>
+        <button id="btn-solid" class="active">Trace</button>
+        <button id="btn-gap">Gap</button>
       </div>
     </div>
-    <canvas id="c" width="640" height="210"></canvas>
-    <p id="caption" class="note">Click nodes or toggle modes to inspect how "${safeA}" drives "${safeB}".</p>
+    <canvas id="c" width="640" height="220"></canvas>
+    <p id="caption" class="note">Select a node to inspect how "${safeA}" connects to "${safeB}".</p>
   </div>
   <script>
     const canvas = document.getElementById('c');
@@ -145,20 +145,19 @@ function buildInteractiveCanvasHtml(title, conceptA, conceptB, misconception) {
     let selected = 1;
 
     const nodes = [
-      { x: 110, y: 105, r: 44, label: ${JSON.stringify(safeA.slice(0, 22))}, detail: 'Starting premise: establish the exact mechanism before leaping to the result.' },
-      { x: 320, y: 105, r: 46, label: 'Causal Bridge', detail: 'Intermediate reasoning trace: this is the link learners most often skip under time pressure.' },
-      { x: 530, y: 105, r: 44, label: ${JSON.stringify(safeB.slice(0, 22))}, detail: 'Target conclusion: valid only when backed by the intermediate causal bridge.' },
+      { x: 110, y: 112, r: 44, label: ${JSON.stringify(safeA.slice(0, 22))}, detail: 'Premise: establish the governing mechanism first.' },
+      { x: 320, y: 112, r: 46, label: 'Causal Bridge', detail: 'Intermediate trace: the link most often skipped.' },
+      { x: 530, y: 112, r: 44, label: ${JSON.stringify(safeB.slice(0, 22))}, detail: 'Conclusion: valid only when backed by the causal bridge.' },
     ];
 
     function draw() {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.fillStyle = dark ? '#1c1c1e' : '#ffffff';
+      ctx.fillStyle = dark ? '#1d1c19' : '#fbfaf7';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      // Edges
-      ctx.lineWidth = mode === 'solid' ? 3 : 1.5;
-      ctx.setLineDash(mode === 'solid' ? [] : [6, 5]);
-      ctx.strokeStyle = mode === 'solid' ? (dark ? '#5cb0ff' : '#0066d6') : (dark ? '#f59cbc' : '#bf4c78');
+      ctx.lineWidth = mode === 'solid' ? 2.4 : 1.3;
+      ctx.setLineDash(mode === 'solid' ? [] : [5, 5]);
+      ctx.strokeStyle = mode === 'solid' ? (dark ? '#f2efe9' : '#141413') : (dark ? '#f59cbc' : '#b83d6b');
 
       ctx.beginPath();
       ctx.moveTo(nodes[0].x + nodes[0].r, nodes[0].y);
@@ -169,12 +168,12 @@ function buildInteractiveCanvasHtml(title, conceptA, conceptB, misconception) {
       ctx.setLineDash([]);
 
       if (mode === 'gap') {
-        ctx.fillStyle = dark ? 'rgba(245, 156, 188, 0.16)' : 'rgba(244, 168, 194, 0.35)';
-        ctx.fillRect(210, 24, 220, 30);
-        ctx.fillStyle = dark ? '#f5f5f7' : '#1d1d1f';
-        ctx.font = '600 11px -apple-system, sans-serif';
+        ctx.fillStyle = dark ? 'rgba(232, 126, 164, 0.24)' : 'rgba(244, 168, 194, 0.42)';
+        ctx.fillRect(205, 22, 230, 28);
+        ctx.fillStyle = dark ? '#f2efe9' : '#141413';
+        ctx.font = 'italic 12px Georgia, serif';
         ctx.textAlign = 'center';
-        ctx.fillText('Common gap: ' + ${JSON.stringify(safeM.slice(0, 30))}, 320, 43);
+        ctx.fillText(${JSON.stringify(safeM.slice(0, 32))}, 320, 40);
       }
 
       nodes.forEach((n, idx) => {
@@ -182,15 +181,15 @@ function buildInteractiveCanvasHtml(title, conceptA, conceptB, misconception) {
         ctx.beginPath();
         ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
         ctx.fillStyle = active
-          ? (dark ? '#0974df' : '#0066d6')
-          : (dark ? '#2c2c2e' : '#f5f5f7');
+          ? (dark ? '#f2efe9' : '#141413')
+          : (dark ? '#161513' : '#f7f5f0');
         ctx.fill();
-        ctx.lineWidth = active ? 2.5 : 1.2;
-        ctx.strokeStyle = active ? (dark ? '#5cb0ff' : '#0058bd') : 'rgba(120,120,128,0.35)';
+        ctx.lineWidth = active ? 2 : 1.1;
+        ctx.strokeStyle = dark ? 'rgba(242,239,233,0.45)' : 'rgba(20,20,19,0.45)';
         ctx.stroke();
 
-        ctx.fillStyle = active ? '#ffffff' : (dark ? '#f5f5f7' : '#1d1d1f');
-        ctx.font = '600 11px -apple-system, sans-serif';
+        ctx.fillStyle = active ? (dark ? '#161513' : '#fbfaf7') : (dark ? '#f2efe9' : '#141413');
+        ctx.font = '600 11.5px Georgia, serif';
         ctx.textAlign = 'center';
         ctx.fillText(n.label, n.x, n.y + 4);
       });
@@ -213,14 +212,14 @@ function buildInteractiveCanvasHtml(title, conceptA, conceptB, misconception) {
       mode = 'solid';
       document.getElementById('btn-solid').classList.add('active');
       document.getElementById('btn-gap').classList.remove('active');
-      caption.textContent = 'Solid trace: every premise explicitly connects through the causal bridge.';
+      caption.textContent = 'Solid trace: premise connects explicitly through the causal bridge.';
       draw();
     };
     document.getElementById('btn-gap').onclick = () => {
       mode = 'gap';
       document.getElementById('btn-gap').classList.add('active');
       document.getElementById('btn-solid').classList.remove('active');
-      caption.textContent = 'Thin/dashed trace: skipping the middle step weakens recall and costs rubric points.';
+      caption.textContent = 'Dashed trace: skipping the bridge weakens recall.';
       draw();
     };
     draw();

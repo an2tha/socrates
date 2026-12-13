@@ -135,11 +135,31 @@ export default function OnboardingFlow({
                       <div className="theme-preview">
                         {preview === 'split' ? (
                           <>
-                            <div style={{ flex: 1, background: '#f2f3f7' }} />
-                            <div style={{ flex: 1, background: '#171a21' }} />
+                            <div style={{ flex: 1, background: '#f7f5f0', padding: 8, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                              <div style={{ width: '65%', height: 2, background: '#141413' }} />
+                              <div style={{ width: '45%', height: 1, background: 'rgba(20,20,19,0.35)' }} />
+                            </div>
+                            <div style={{ flex: 1, background: '#161513', padding: 8, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                              <div style={{ width: '65%', height: 2, background: '#f2efe9' }} />
+                              <div style={{ width: '45%', height: 1, background: 'rgba(242,239,233,0.35)' }} />
+                            </div>
                           </>
                         ) : (
-                          <div style={{ flex: 1, background: preview === 'light' ? '#f2f3f7' : '#171a21' }} />
+                          <div
+                            style={{
+                              flex: 1,
+                              background: preview === 'light' ? '#f7f5f0' : '#161513',
+                              padding: 10,
+                              display: 'flex',
+                              flexDirection: 'column',
+                              justifyContent: 'center',
+                              gap: 5,
+                            }}
+                          >
+                            <div style={{ width: '48%', height: 2, background: preview === 'light' ? '#141413' : '#f2efe9' }} />
+                            <div style={{ width: '76%', height: 1, background: preview === 'light' ? 'rgba(20,20,19,0.28)' : 'rgba(242,239,233,0.28)' }} />
+                            <div style={{ width: '62%', height: 1, background: preview === 'light' ? 'rgba(20,20,19,0.28)' : 'rgba(242,239,233,0.28)' }} />
+                          </div>
                         )}
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.84rem', fontWeight: 500 }}>

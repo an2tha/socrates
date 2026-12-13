@@ -108,7 +108,7 @@ function createWindow() {
           visualEffectState: 'followWindow',
         }
       : {}),
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#0f1116' : '#f2f3f7',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#161513' : '#f7f5f0',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
