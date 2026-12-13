@@ -1,10 +1,114 @@
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, nativeTheme, shell } = require('electron');
 const path = require('path');
+const { VaultService } = require('./services/vault');
+const { AntigravityService } = require('./services/antigravity');
+const { WhisperService } = require('./services/whisper');
+
+let mainWindow = null;
+let vault = null;
+let antigravity = null;
+let whisper = null;
+let isRuminatingBeforeQuit = false;
+
+function sendMenuAction(action) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('socratez:menu-action', action);
+  }
+}
+
+function buildAppMenu() {
+  const isMac = process.platform === 'darwin';
+  const template = [
+    ...(isMac
+      ? [
+          {
+            label: app.name,
+            submenu: [
+              { role: 'about' },
+              { type: 'separator' },
+              { label: 'Settings…', accelerator: 'CmdOrCtrl+,', click: () => sendMenuAction('open-settings') },
+              { type: 'separator' },
+              { role: 'services' },
+              { type: 'separator' },
+              { role: 'hide' },
+              { role: 'hideOthers' },
+              { role: 'unhide' },
+              { type: 'separator' },
+              { role: 'quit' },
+            ],
+          },
+        ]
+      : []),
+    {
+      label: 'File',
+      submenu: [
+        { label: 'New Topic', accelerator: 'CmdOrCtrl+N', click: () => sendMenuAction('new-topic') },
+        { label: 'Run Rumination Loop', accelerator: 'CmdOrCtrl+Shift+R', click: () => sendMenuAction('run-rumination') },
+        { type: 'separator' },
+        {
+          label: 'Reveal Vault in Finder',
+          click: () => {
+            if (vault) shell.openPath(vault.vaultDir);
+          },
+        },
+        { type: 'separator' },
+        isMac ? { role: 'close' } : { role: 'quit' },
+      ],
+    },
+    {
+      label: 'Edit',
+      submenu: [
+        { role: 'undo' },
+        { role: 'redo' },
+        { type: 'separator' },
+        { role: 'cut' },
+        { role: 'copy' },
+        { role: 'paste' },
+        { role: 'selectAll' },
+      ],
+    },
+    {
+      label: 'View',
+      submenu: [
+        { label: 'Classroom', accelerator: 'CmdOrCtrl+1', click: () => sendMenuAction('view-classroom') },
+        { label: 'Knowledge Graph', accelerator: 'CmdOrCtrl+2', click: () => sendMenuAction('view-graph') },
+        { label: 'Rumination & Memory', accelerator: 'CmdOrCtrl+3', click: () => sendMenuAction('view-rumination') },
+        { type: 'separator' },
+        { label: 'Toggle Sidebar', accelerator: 'CmdOrCtrl+\\', click: () => sendMenuAction('toggle-sidebar') },
+        { type: 'separator' },
+        { role: 'resetZoom' },
+        { role: 'zoomIn' },
+        { role: 'zoomOut' },
+        { type: 'separator' },
+        { role: 'togglefullscreen' },
+        { role: 'toggleDevTools' },
+      ],
+    },
+    {
+      label: 'Window',
+      submenu: [{ role: 'minimize' }, { role: 'zoom' }, ...(isMac ? [{ type: 'front' }] : [])],
+    },
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
 
 function createWindow() {
-  const win = new BrowserWindow({
-    width: 1000,
-    height: 700,
+  const isMac = process.platform === 'darwin';
+  mainWindow = new BrowserWindow({
+    width: 1240,
+    height: 820,
+    minWidth: 860,
+    minHeight: 600,
+    title: 'Socratez',
+    ...(isMac
+      ? {
+          titleBarStyle: 'hiddenInset',
+          trafficLightPosition: { x: 16, y: 16 },
+          vibrancy: 'sidebar',
+          visualEffectState: 'followWindow',
+        }
+      : {}),
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#1c1c1e' : '#f5f5f7',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -13,20 +117,348 @@ function createWindow() {
   });
 
   if (process.env.VITE_DEV_SERVER_URL) {
-    win.loadURL(process.env.VITE_DEV_SERVER_URL);
+    mainWindow.loadURL(process.env.VITE_DEV_SERVER_URL);
   } else {
-    win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
+    mainWindow.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
   }
+
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
+}
+
+function registerIpc() {
+  ipcMain.handle('socratez:bootstrap', async () => {
+    const profile = vault.getProfile();
+    nativeTheme.themeSource = profile.appearance || 'system';
+    const [sdkStatus, whisperStatus] = await Promise.all([
+      antigravity.checkStatus(),
+      Promise.resolve(whisper.getStatus()),
+    ]);
+    return {
+      profile,
+      topics: vault.listTopics(),
+      graph: vault.getGraph(),
+      rumination: vault.getRuminationFiles(),
+      sdkStatus,
+      whisperStatus,
+      shouldUseDarkColors: nativeTheme.shouldUseDarkColors,
+    };
+  });
+
+  ipcMain.handle('socratez:set-appearance', (_e, appearance) => {
+    const valid = ['system', 'light', 'dark'].includes(appearance) ? appearance : 'system';
+    nativeTheme.themeSource = valid;
+    const profile = vault.updateProfile({ appearance: valid });
+    return { profile, shouldUseDarkColors: nativeTheme.shouldUseDarkColors };
+  });
+
+  ipcMain.handle('socratez:update-profile', (_e, patch) => {
+    const profile = vault.updateProfile(patch);
+    if (patch?.appearance) {
+      nativeTheme.themeSource = patch.appearance;
+    }
+    return { profile, shouldUseDarkColors: nativeTheme.shouldUseDarkColors };
+  });
+
+  ipcMain.handle('socratez:check-sdk', () => antigravity.checkStatus());
+
+  ipcMain.handle('socratez:onboarding-analyze', async (_e, payload) => {
+    const profile = vault.getProfile();
+    const rum = vault.getRuminationFiles();
+    const res = await antigravity.analyzeOnboarding({
+      focusArea: payload.focusArea,
+      examFormat: payload.examFormat,
+      rawReasoning: payload.rawReasoning,
+      model: profile.sdk?.model,
+      effort: profile.sdk?.effort,
+      agentInstructions: rum.agentInstructions,
+    });
+
+    const graph = vault.mergeGraphDelta(res.reasoningModel || {});
+    vault.vectorStore.upsert({
+      kind: 'onboarding_gist',
+      title: `Onboarding: ${payload.focusArea}`,
+      gist: res.gist || res.baselineSummary,
+      tags: [payload.focusArea, payload.examFormat].filter(Boolean),
+    });
+
+    const updatedProfile = vault.updateProfile({
+      focusArea: payload.focusArea,
+      defaultExamFormat: payload.examFormat,
+    });
+
+    return { ...res, graph, profile: updatedProfile, vectors: vault.vectorStore.list(30) };
+  });
+
+  ipcMain.handle('socratez:complete-onboarding', () => {
+    return vault.updateProfile({ onboarded: true });
+  });
+
+  ipcMain.handle('socratez:research-topic', async (_e, payload) => {
+    const profile = vault.getProfile();
+    const rum = vault.getRuminationFiles();
+    const related = vault.vectorStore.query(`${payload.title} ${payload.rubric || ''}`, 3);
+    const memoryContext = related.map((r) => `- ${r.title}: ${r.gist}`).join('\n');
+
+    const res = await antigravity.researchTopic({
+      title: payload.title,
+      examFormat: payload.examFormat,
+      rubric: payload.rubric,
+      memoryContext,
+      model: profile.sdk?.model,
+      effort: profile.sdk?.effort,
+      agentInstructions: rum.agentInstructions,
+    });
+
+    const topic = vault.saveTopic({
+      title: payload.title,
+      examFormat: payload.examFormat || profile.defaultExamFormat || 'Abitur',
+      rubric: payload.rubric || '',
+      overview: res.overview,
+      steps: res.steps,
+      briefMarkdown: res.briefMarkdown,
+      practicePrompt: res.practicePrompt,
+      source: res.source,
+      currentStepIndex: 0,
+      checkpoints: {},
+      rawPracticeTrace: '',
+      shapedDraft: '',
+      judgement: null,
+    });
+
+    const graph = vault.mergeGraphDelta({
+      nodes: (res.nodes || []).map((n) => ({ ...n, topicId: topic.id })),
+      edges: res.edges || [],
+    });
+
+    vault.vectorStore.upsert({
+      kind: 'topic_research',
+      topicId: topic.id,
+      title: topic.title,
+      gist: topic.overview,
+      tags: [topic.title, topic.examFormat].filter(Boolean),
+    });
+
+    return { topic, topics: vault.listTopics(), graph, vectors: vault.vectorStore.list(30) };
+  });
+
+  ipcMain.handle('socratez:save-topic', (_e, topic) => {
+    const saved = vault.saveTopic(topic);
+    return { topic: saved, topics: vault.listTopics() };
+  });
+
+  ipcMain.handle('socratez:evaluate-checkpoint', async (_e, payload) => {
+    const profile = vault.getProfile();
+    const rum = vault.getRuminationFiles();
+    const res = await antigravity.evaluateCheckpoint({
+      ...payload,
+      model: profile.sdk?.model,
+      effort: profile.sdk?.effort,
+      agentInstructions: rum.agentInstructions,
+    });
+
+    // Strengthen or keep thin trace in graph based on verdict
+    const topic = vault.getTopic(payload.topicId);
+    if (topic) {
+      topic.checkpoints = {
+        ...(topic.checkpoints || {}),
+        [payload.stepId]: {
+          userTrace: payload.userTrace,
+          ...res,
+          updatedAt: new Date().toISOString(),
+        },
+      };
+      vault.saveTopic(topic);
+    }
+
+    const graph = vault.mergeGraphDelta({
+      nodes: [
+        {
+          label: payload.stepTitle,
+          topicId: payload.topicId,
+          kind: res.verdict === 'gap' ? 'misconception' : 'reasoning_trace',
+          confidence: res.verdict === 'strong' ? 0.8 : res.verdict === 'partial' ? 0.52 : 0.28,
+          summary: res.feedback,
+        },
+      ],
+      edges: [
+        {
+          source: payload.topicTitle,
+          target: payload.stepTitle,
+          weightDelta: res.verdict === 'strong' ? 0.25 : 0.06,
+          relation: 'practiced',
+        },
+      ],
+    });
+
+    return { ...res, graph, topics: vault.listTopics() };
+  });
+
+  ipcMain.handle('socratez:shape-output', async (_e, payload) => {
+    const profile = vault.getProfile();
+    const rum = vault.getRuminationFiles();
+    const res = await antigravity.shapeOutput({
+      ...payload,
+      model: profile.sdk?.model,
+      effort: profile.sdk?.effort,
+      agentInstructions: rum.agentInstructions,
+    });
+    return res;
+  });
+
+  ipcMain.handle('socratez:judge-essay', async (_e, payload) => {
+    const profile = vault.getProfile();
+    const rum = vault.getRuminationFiles();
+    const res = await antigravity.judgeEssay({
+      ...payload,
+      model: profile.sdk?.model,
+      effort: profile.sdk?.effort,
+      agentInstructions: rum.agentInstructions,
+    });
+
+    const topic = vault.getTopic(payload.topicId);
+    if (topic) {
+      topic.shapedDraft = payload.essayText;
+      topic.judgement = {
+        ...res,
+        essayText: payload.essayText,
+        judgedAt: new Date().toISOString(),
+      };
+      vault.saveTopic(topic);
+    }
+
+    const updatedProfile = vault.recordRubricScore(payload.topicId, res.rubricScore || 75);
+    vault.vectorStore.upsert({
+      kind: 'judgement_gist',
+      topicId: payload.topicId,
+      title: `Judgement: ${payload.topicTitle}`,
+      gist: res.gist || res.overallSummary,
+      tags: [payload.topicTitle, payload.examFormat].filter(Boolean),
+      metadata: { rubricScore: res.rubricScore },
+    });
+
+    return {
+      ...res,
+      profile: updatedProfile,
+      topics: vault.listTopics(),
+      vectors: vault.vectorStore.list(30),
+    };
+  });
+
+  ipcMain.handle('socratez:clarify-annotation', async (_e, payload) => {
+    const profile = vault.getProfile();
+    const rum = vault.getRuminationFiles();
+    return antigravity.clarifyAnnotation({
+      ...payload,
+      model: profile.sdk?.model,
+      effort: profile.sdk?.effort,
+      agentInstructions: rum.agentInstructions,
+    });
+  });
+
+  ipcMain.handle('socratez:search-vectors', (_e, query) => {
+    return vault.vectorStore.query(query, 8);
+  });
+
+  ipcMain.handle('socratez:save-rumination-md', (_e, payload) => {
+    return vault.saveRuminationMarkdown(payload);
+  });
+
+  ipcMain.handle('socratez:run-rumination', async () => {
+    const profile = vault.getProfile();
+    const graph = vault.getGraph();
+    const rum = vault.getRuminationFiles();
+    const res = await antigravity.runRumination({
+      profile,
+      graph,
+      recentGists: rum.vectors,
+      currentInstructions: rum.agentInstructions,
+      currentPlan: rum.learningPlan,
+      model: profile.sdk?.model,
+      effort: profile.sdk?.effort,
+    });
+
+    const updated = vault.saveRuminationMarkdown({
+      agentInstructions: res.agentInstructions,
+      learningPlan: res.learningPlan,
+      sessionLog: {
+        title: 'rumination-pass',
+        content: res.sessionLogMarkdown || `# Rumination Pass\n\n${res.summary}`,
+      },
+    });
+
+    return { ...res, rumination: updated };
+  });
+
+  ipcMain.handle('socratez:whisper-status', () => whisper.getStatus());
+
+  ipcMain.handle('socratez:whisper-transcribe', (_e, payload) => {
+    return whisper.transcribeAudioBuffer(payload.base64Audio, payload.mimeType);
+  });
+
+  ipcMain.handle('socratez:open-vault', () => {
+    return shell.openPath(vault.vaultDir);
+  });
 }
 
 app.whenReady().then(() => {
+  vault = new VaultService(path.join(app.getPath('userData'), 'vault'));
+  antigravity = new AntigravityService();
+  whisper = new WhisperService();
+
+  buildAppMenu();
+  registerIpc();
   createWindow();
+
+  nativeTheme.on('updated', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('socratez:theme-updated', {
+        shouldUseDarkColors: nativeTheme.shouldUseDarkColors,
+      });
+    }
+  });
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
       createWindow();
     }
   });
+});
+
+app.on('before-quit', async (event) => {
+  if (isRuminatingBeforeQuit || !vault || !antigravity) return;
+  const profile = vault.getProfile();
+  if (!profile.ruminationOnQuit || !profile.onboarded) return;
+  const gists = vault.vectorStore.list(5);
+  if (gists.length === 0) return;
+
+  event.preventDefault();
+  isRuminatingBeforeQuit = true;
+  try {
+    const rum = vault.getRuminationFiles();
+    const res = await Promise.race([
+      antigravity.runRumination({
+        profile,
+        graph: vault.getGraph(),
+        recentGists: gists,
+        currentInstructions: rum.agentInstructions,
+        currentPlan: rum.learningPlan,
+        model: profile.sdk?.model,
+        effort: profile.sdk?.effort,
+      }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('quit rumination budget')), 5000)),
+    ]);
+    vault.saveRuminationMarkdown({
+      agentInstructions: res.agentInstructions,
+      learningPlan: res.learningPlan,
+      sessionLog: { title: 'shutdown-rumination', content: res.sessionLogMarkdown || res.summary },
+    });
+  } catch {
+    // Non-blocking shutdown
+  } finally {
+    app.quit();
+  }
 });
 
 app.on('window-all-closed', () => {

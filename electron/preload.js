@@ -1,5 +1,34 @@
-const { contextBridge } = require('electron');
+const { contextBridge, ipcRenderer } = require('electron');
 
-contextBridge.exposeInMainWorld('electronAPI', {
+contextBridge.exposeInMainWorld('socratez', {
   platform: process.platform,
+  bootstrap: () => ipcRenderer.invoke('socratez:bootstrap'),
+  setAppearance: (appearance) => ipcRenderer.invoke('socratez:set-appearance', appearance),
+  updateProfile: (patch) => ipcRenderer.invoke('socratez:update-profile', patch),
+  checkSdk: () => ipcRenderer.invoke('socratez:check-sdk'),
+  analyzeOnboarding: (payload) => ipcRenderer.invoke('socratez:onboarding-analyze', payload),
+  completeOnboarding: () => ipcRenderer.invoke('socratez:complete-onboarding'),
+  researchTopic: (payload) => ipcRenderer.invoke('socratez:research-topic', payload),
+  saveTopic: (topic) => ipcRenderer.invoke('socratez:save-topic', topic),
+  evaluateCheckpoint: (payload) => ipcRenderer.invoke('socratez:evaluate-checkpoint', payload),
+  shapeOutput: (payload) => ipcRenderer.invoke('socratez:shape-output', payload),
+  judgeEssay: (payload) => ipcRenderer.invoke('socratez:judge-essay', payload),
+  clarifyAnnotation: (payload) => ipcRenderer.invoke('socratez:clarify-annotation', payload),
+  searchVectors: (query) => ipcRenderer.invoke('socratez:search-vectors', query),
+  saveRuminationMarkdown: (payload) => ipcRenderer.invoke('socratez:save-rumination-md', payload),
+  runRumination: () => ipcRenderer.invoke('socratez:run-rumination'),
+  whisperStatus: () => ipcRenderer.invoke('socratez:whisper-status'),
+  whisperTranscribe: (payload) => ipcRenderer.invoke('socratez:whisper-transcribe', payload),
+  openVault: () => ipcRenderer.invoke('socratez:open-vault'),
+
+  onThemeUpdated: (cb) => {
+    const handler = (_e, data) => cb(data);
+    ipcRenderer.on('socratez:theme-updated', handler);
+    return () => ipcRenderer.removeListener('socratez:theme-updated', handler);
+  },
+  onMenuAction: (cb) => {
+    const handler = (_e, action) => cb(action);
+    ipcRenderer.on('socratez:menu-action', handler);
+    return () => ipcRenderer.removeListener('socratez:menu-action', handler);
+  },
 });

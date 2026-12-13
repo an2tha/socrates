@@ -12,6 +12,8 @@
     "start": "pnpm run build && electron ."
   },
   "dependencies": {
+    "lucide-react": "^1.91.0",
+    "motion": "^15.0.2",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },

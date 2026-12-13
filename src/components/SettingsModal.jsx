@@ -1,0 +1,135 @@
+import { motion } from 'motion/react';
+import { X, CheckCircle2, AlertCircle, RefreshCw, FolderOpen, Mic } from 'lucide-react';
+import { SPRING_SHEET } from '../lib/springs';
+
+export default function SettingsModal({
+  profile,
+  sdkStatus,
+  whisperStatus,
+  onClose,
+  onAppearanceChange,
+  onProfileUpdate,
+  onRecheckSdk,
+  onOpenVault,
+}) {
+  return (
+    <motion.div
+      className="sheet-scrim"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      onClick={onClose}
+    >
+      <motion.div
+        className="sheet-panel"
+        initial={{ opacity: 0, y: 18, scale: 0.97 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: 14, scale: 0.97 }}
+        transition={SPRING_SHEET}
+        onClick={(e) => e.stopPropagation()}
+        style={{ display: 'flex', flexDirection: 'column', gap: 18 }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <h2 className="t-title">Settings</h2>
+          <button type="button" className="btn btn-ghost btn-icon" onClick={onClose} aria-label="Close settings">
+            <X size={16} />
+          </button>
+        </div>
+
+        {/* Appearance */}
+        <div>
+          <div className="t-heading">Appearance</div>
+          <p className="t-caption" style={{ marginBottom: 8 }}>
+            System matches macOS automatically.
+          </p>
+          <div className="segmented">
+            {['system', 'light', 'dark'].map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                className={(profile?.appearance || 'system') === mode ? 'active' : ''}
+                onClick={() => onAppearanceChange(mode)}
+              >
+                {mode.charAt(0).toUpperCase() + mode.slice(1)}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Antigravity SDK */}
+        <div style={{ borderTop: '1px solid var(--separator)', paddingTop: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <span className="t-heading">Antigravity SDK</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span className={`pill ${sdkStatus?.connected ? 'green' : 'amber'}`}>
+                {sdkStatus?.connected ? <CheckCircle2 size={12} /> : <AlertCircle size={12} />}
+                {sdkStatus?.connected ? 'Connected' : 'Offline Fallback'}
+              </span>
+              <button type="button" className="btn btn-icon" onClick={onRecheckSdk} aria-label="Refresh SDK status">
+                <RefreshCw size={13} />
+              </button>
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 140px', gap: 10 }}>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <span className="t-caption">Model</span>
+              <select
+                className="select"
+                value={profile?.sdk?.model || 'gemini-4-neon-medium'}
+                onChange={(e) => onProfileUpdate({ sdk: { model: e.target.value } })}
+              >
+                {(sdkStatus?.models || [{ id: 'gemini-4-neon-medium', label: 'Gemini 4 Neon (Medium)' }]).map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <span className="t-caption">Effort</span>
+              <select
+                className="select"
+                value={profile?.sdk?.effort || 'medium'}
+                onChange={(e) => onProfileUpdate({ sdk: { effort: e.target.value } })}
+              >
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
+        {/* Local Whisper */}
+        <div style={{ borderTop: '1px solid var(--separator)', paddingTop: 14, display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <span className="t-heading" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <Mic size={14} /> Local Whisper Voice-to-Text
+            </span>
+            <span className={`pill ${whisperStatus?.available ? 'green' : 'amber'}`}>
+              {whisperStatus?.available ? `Ready (${whisperStatus.engine})` : 'Not Installed'}
+            </span>
+          </div>
+          <p className="t-caption">{whisperStatus?.installHint}</p>
+        </div>
+
+        {/* Rumination & Vault */}
+        <div style={{ borderTop: '1px solid var(--separator)', paddingTop: 14, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={Boolean(profile?.ruminationOnQuit)}
+              onChange={(e) => onProfileUpdate({ ruminationOnQuit: e.target.checked })}
+            />
+            <span className="t-body">Run Rumination Loop before quitting</span>
+          </label>
+          <button type="button" className="btn" onClick={onOpenVault}>
+            <FolderOpen size={14} />
+            <span>Open Vault</span>
+          </button>
+        </div>
+      </motion.div>
+    </motion.div>
+  );
+}
