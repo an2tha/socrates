@@ -88,7 +88,7 @@ export default function App() {
   const dragDepthRef = useRef(0);
 
   useEffect(() => {
-    const splashTimer = setTimeout(() => setSplashDone(true), 820);
+    const splashTimer = setTimeout(() => setSplashDone(true), 1150);
 
     async function init() {
       const data = await window.socratez.bootstrap();
