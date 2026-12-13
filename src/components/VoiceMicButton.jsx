@@ -19,7 +19,7 @@ export default function VoiceMicButton({ onTranscript, whisperStatus, disabled }
     }
 
     if (!whisperStatus?.available) {
-      setHint(whisperStatus?.installHint || 'Local Whisper is not installed yet.');
+      setHint('Whisper not installed');
       return;
     }
 
@@ -50,10 +50,10 @@ export default function VoiceMicButton({ onTranscript, whisperStatus, disabled }
           if (res?.ok && res.text) {
             onTranscript(res.text);
           } else {
-            setHint(res?.error || 'Could not transcribe audio.');
+            setHint('Transcription failed');
           }
-        } catch (err) {
-          setHint(err.message || 'Voice transcription failed.');
+        } catch {
+          setHint('Transcription failed');
         } finally {
           setTranscribing(false);
         }
@@ -63,34 +63,29 @@ export default function VoiceMicButton({ onTranscript, whisperStatus, disabled }
       recorder.start();
       setRecording(true);
     } catch {
-      setHint('Microphone permission denied or unavailable.');
+      setHint('Mic unavailable');
     }
   }
 
   return (
     <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+      {hint && <span className="t-caption">{hint}</span>}
       <button
         type="button"
-        className={`btn ${recording ? 'btn-primary' : ''}`}
+        className={`btn-mic-circle ${recording ? 'recording' : ''}`}
         onClick={toggleRecording}
         disabled={disabled || transcribing}
-        title={whisperStatus?.available ? 'Record voice brain-dump (Local Whisper)' : 'Local Whisper setup needed'}
-        aria-label={recording ? 'Stop voice recording' : 'Record voice brain-dump'}
+        title={whisperStatus?.available ? 'Voice input (Local Whisper)' : whisperStatus?.installHint || 'Local Whisper'}
+        aria-label={recording ? 'Stop recording' : 'Voice input'}
       >
         {transcribing ? (
-          <Loader2 size={14} className="spin" />
+          <Loader2 size={15} />
         ) : recording ? (
           <Square size={13} />
         ) : (
-          <Mic size={14} />
+          <Mic size={16} />
         )}
-        <span>{transcribing ? 'Transcribing…' : recording ? 'Stop' : 'Voice'}</span>
       </button>
-      {hint && (
-        <span className="t-caption" style={{ maxWidth: 280 }}>
-          {hint}
-        </span>
-      )}
     </div>
   );
 }

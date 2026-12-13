@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Layers, Box, RotateCcw } from 'lucide-react';
 
-export default function SandboxedCanvas({ title, html, subtitle, height = 310 }) {
+export default function SandboxedCanvas({ title, html, height = 330 }) {
   const [mode, setMode] = useState('2d');
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -10,16 +10,13 @@ export default function SandboxedCanvas({ title, html, subtitle, height = 310 })
       <div className="board-header">
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <Layers size={15} style={{ color: 'var(--accent-text)' }} />
-          <div>
-            <div className="t-heading" style={{ fontSize: '0.88rem' }}>
-              {title || 'Interactive Board'}
-            </div>
-            {subtitle && <div className="t-caption">{subtitle}</div>}
-          </div>
+          <span className="t-heading" style={{ fontSize: '0.88rem' }}>
+            {title || 'Board'}
+          </span>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <div className="segmented" role="tablist" aria-label="Visual mode">
+          <div className="segmented" role="tablist" aria-label="Canvas mode">
             <button
               type="button"
               role="tab"
@@ -27,7 +24,7 @@ export default function SandboxedCanvas({ title, html, subtitle, height = 310 })
               className={mode === '2d' ? 'active' : ''}
               onClick={() => setMode('2d')}
             >
-              2D Canvas
+              2D
             </button>
             <button
               type="button"
@@ -36,15 +33,15 @@ export default function SandboxedCanvas({ title, html, subtitle, height = 310 })
               className={mode === '3d' ? 'active' : ''}
               onClick={() => setMode('3d')}
             >
-              3D Spatial
+              3D
             </button>
           </div>
           <button
             type="button"
             className="btn btn-ghost btn-icon"
             onClick={() => setReloadKey((k) => k + 1)}
-            title="Reset interactive board"
-            aria-label="Reset interactive board"
+            title="Reset board"
+            aria-label="Reset board"
           >
             <RotateCcw size={14} />
           </button>
@@ -68,20 +65,14 @@ export default function SandboxedCanvas({ title, html, subtitle, height = 310 })
             flexDirection: 'column',
             alignItems: 'center',
             justifyContent: 'center',
-            gap: 10,
-            padding: 24,
-            textAlign: 'center',
+            gap: 12,
+            color: 'var(--label-2)',
           }}
         >
-          <div className="pill accent">
-            <Box size={13} /> Optional Spatial Mode
-          </div>
-          <p className="t-body" style={{ maxWidth: 420, color: 'var(--label-2)' }}>
-            2D interactive diagrams are the default for fast, reliable causal clarity. 3D spatial views activate on
-            geometry, anatomy, and molecular topics.
-          </p>
+          <Box size={28} style={{ color: 'var(--accent-text)' }} />
+          <span className="t-caption">3D activates on spatial topics</span>
           <button type="button" className="btn" onClick={() => setMode('2d')}>
-            Return to 2D Canvas
+            2D Board
           </button>
         </div>
       )}

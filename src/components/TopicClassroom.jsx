@@ -9,11 +9,18 @@ import {
   Wand2,
   Scale,
   BookOpen,
+  Layers,
+  PenTool,
 } from 'lucide-react';
-import { SPRING_UI } from '../lib/springs';
 import SandboxedCanvas from './SandboxedCanvas';
 import VoiceMicButton from './VoiceMicButton';
 import JudgementView from './JudgementView';
+
+const BOARD_SPRING = {
+  type: 'spring',
+  bounce: 0,
+  duration: 0.4,
+};
 
 export default function TopicClassroom({
   topic,
@@ -24,7 +31,7 @@ export default function TopicClassroom({
   onJudgeEssay,
   onClarifyAnnotation,
 }) {
-  const [tab, setTab] = useState('board'); // 'board' | 'brief' | 'practice' | 'judgement'
+  const [tab, setTab] = useState('board');
   const [stepIdx, setStepIdx] = useState(topic?.currentStepIndex || 0);
   const [traceInput, setTraceInput] = useState('');
   const [checking, setChecking] = useState(false);
@@ -32,14 +39,12 @@ export default function TopicClassroom({
   const [rawPractice, setRawPractice] = useState(topic?.rawPracticeTrace || '');
   const [shapedDraft, setShapedDraft] = useState(topic?.shapedDraft || '');
   const [shaping, setShaping] = useState(false);
-  const [shapeNotes, setShapeNotes] = useState([]);
   const [judging, setJudging] = useState(false);
 
   useEffect(() => {
     setStepIdx(topic?.currentStepIndex || 0);
     setRawPractice(topic?.rawPracticeTrace || '');
     setShapedDraft(topic?.shapedDraft || '');
-    setShapeNotes([]);
     setTab('board');
   }, [topic?.id]);
 
@@ -89,7 +94,6 @@ export default function TopicClassroom({
         rawTrace: rawPractice.trim(),
       });
       setShapedDraft(res.shapedDraft || '');
-      setShapeNotes(res.structuralNotes || []);
       onSaveTopic({ ...topic, rawPracticeTrace: rawPractice, shapedDraft: res.shapedDraft || '' });
     } finally {
       setShaping(false);
@@ -115,35 +119,27 @@ export default function TopicClassroom({
   }
 
   return (
-    <div className="classroom-container">
-      {/* Classroom top wayfinding bar */}
+    <div className="classroom-container stage-3d">
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span className="pill accent">{topic.examFormat}</span>
-            {topic.source === 'offline-fallback' && <span className="pill amber">Offline Draft</span>}
-          </div>
-          <h1 className="t-title" style={{ marginTop: 6 }}>
-            {topic.title}
-          </h1>
-        </div>
+        <h1 className="t-title">{topic.title}</h1>
 
-        <div className="segmented" role="tablist" aria-label="Classroom station">
+        <div className="segmented" role="tablist" aria-label="Station">
           {[
-            { id: 'board', label: 'Board' },
-            { id: 'brief', label: 'Brief' },
-            { id: 'practice', label: 'Output Shaping' },
-            { id: 'judgement', label: 'Judgement' },
-          ].map((item) => (
+            { id: 'board', label: 'Board', Icon: Layers },
+            { id: 'brief', label: 'Brief', Icon: BookOpen },
+            { id: 'practice', label: 'Shape', Icon: PenTool },
+            { id: 'judgement', label: 'Judge', Icon: Scale },
+          ].map(({ id, label, Icon }) => (
             <button
-              key={item.id}
+              key={id}
               type="button"
               role="tab"
-              aria-selected={tab === item.id}
-              className={tab === item.id ? 'active' : ''}
-              onClick={() => setTab(item.id)}
+              aria-selected={tab === id}
+              className={tab === id ? 'active' : ''}
+              onClick={() => setTab(id)}
             >
-              {item.label}
+              <Icon size={13} />
+              <span>{label}</span>
             </button>
           ))}
         </div>
@@ -153,54 +149,47 @@ export default function TopicClassroom({
         {tab === 'board' && currentStep && (
           <motion.div
             key={`board-${currentStep.id}`}
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={SPRING_UI}
+            initial={{ opacity: 0, rotateX: 6, y: 12, scale: 0.985, filter: 'blur(4px)' }}
+            animate={{ opacity: 1, rotateX: 0, y: 0, scale: 1, filter: 'blur(0px)' }}
+            exit={{ opacity: 0, rotateX: -5, y: -10, scale: 0.985, filter: 'blur(4px)' }}
+            transition={BOARD_SPRING}
             style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
           >
-            {/* Centerpiece interactive 2D classroom board */}
-            <SandboxedCanvas
-              title={currentStep.title}
-              subtitle={`Concept ${stepIdx + 1} of ${steps.length} · Interact with the diagram before writing your trace`}
-              html={currentStep.canvasHtml}
-              height={320}
-            />
+            <SandboxedCanvas title={currentStep.title} html={currentStep.canvasHtml} height={340} />
 
-            {/* Quiet teacher note + step navigation (no chat log) */}
+            {/* Minimal step bar + concise explanation */}
             <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <div className="step-dots">
                   {steps.map((s, idx) => (
                     <button
                       key={s.id}
                       type="button"
-                      className={`pill ${idx === stepIdx ? 'accent' : topic.checkpoints?.[s.id] ? 'green' : ''}`}
-                      style={{ border: 'none', cursor: 'pointer' }}
+                      className={`step-dot ${idx === stepIdx ? 'active' : topic.checkpoints?.[s.id] ? 'done' : ''}`}
                       onClick={() => goToStep(idx)}
-                    >
-                      {idx + 1}. {s.title.slice(0, 22)}
-                    </button>
+                      title={s.title}
+                      aria-label={s.title}
+                    />
                   ))}
                 </div>
-                <div style={{ display: 'flex', gap: 6 }}>
+                <div style={{ display: 'flex', gap: 4 }}>
                   <button
                     type="button"
-                    className="btn btn-icon"
+                    className="btn btn-ghost btn-icon"
                     disabled={stepIdx === 0}
                     onClick={() => goToStep(stepIdx - 1)}
-                    aria-label="Previous concept"
+                    aria-label="Previous"
                   >
-                    <ChevronLeft size={15} />
+                    <ChevronLeft size={16} />
                   </button>
                   <button
                     type="button"
-                    className="btn btn-icon"
+                    className="btn btn-ghost btn-icon"
                     disabled={stepIdx >= steps.length - 1}
                     onClick={() => goToStep(stepIdx + 1)}
-                    aria-label="Next concept"
+                    aria-label="Next"
                   >
-                    <ChevronRight size={15} />
+                    <ChevronRight size={16} />
                   </button>
                 </div>
               </div>
@@ -208,46 +197,41 @@ export default function TopicClassroom({
               <p className="t-prose">{currentStep.explanation}</p>
             </div>
 
-            {/* Desk notepad for reasoning trace checkpoint */}
+            {/* Clean desk notepad */}
             <form onSubmit={handleCheckReasoning} className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-                <div>
-                  <div className="t-eyebrow">Your Reasoning Trace</div>
-                  <p className="t-heading" style={{ marginTop: 3 }}>
-                    {currentStep.checkpointPrompt}
-                  </p>
-                </div>
-                <VoiceMicButton
-                  whisperStatus={whisperStatus}
-                  disabled={checking}
-                  onTranscript={(text) => setTraceInput((prev) => (prev ? `${prev} ${text}` : text))}
+              <p className="t-heading">{currentStep.checkpointPrompt}</p>
+
+              <div style={{ position: 'relative' }}>
+                <textarea
+                  className="textarea"
+                  style={{ paddingRight: 54 }}
+                  placeholder="Your reasoning trace…"
+                  value={traceInput}
+                  onChange={(e) => setTraceInput(e.target.value)}
                 />
+                <div style={{ position: 'absolute', right: 12, bottom: 12 }}>
+                  <VoiceMicButton
+                    whisperStatus={whisperStatus}
+                    disabled={checking}
+                    onTranscript={(text) => setTraceInput((prev) => (prev ? `${prev} ${text}` : text))}
+                  />
+                </div>
               </div>
 
-              <textarea
-                className="textarea"
-                placeholder="Think it through in your own words — skip polish, show the causal link…"
-                value={traceInput}
-                onChange={(e) => setTraceInput(e.target.value)}
-              />
-
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span className="t-caption">Struggle is required — Socratez nudges missing links instead of handing answers.</span>
+              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
                 <button type="submit" className="btn btn-primary" disabled={checking || !traceInput.trim()}>
                   <Sparkles size={14} />
-                  <span>{checking ? 'Checking trace…' : 'Check Reasoning'}</span>
+                  <span>{checking ? 'Checking…' : 'Check'}</span>
                 </button>
               </div>
 
-              {/* In-place teacher margin note (never a scrolling chat thread) */}
               {savedCheckpoint && (
                 <motion.div
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={SPRING_UI}
+                  initial={{ opacity: 0, y: 8, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  transition={BOARD_SPRING}
                   style={{
-                    marginTop: 4,
-                    padding: '14px 16px',
+                    padding: '13px 15px',
                     borderRadius: 'var(--r-md)',
                     background:
                       savedCheckpoint.verdict === 'strong'
@@ -257,23 +241,16 @@ export default function TopicClassroom({
                           : 'var(--status-red-bg)',
                     display: 'flex',
                     flexDirection: 'column',
-                    gap: 6,
+                    gap: 5,
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontWeight: 600, fontSize: '0.84rem' }}>
                     {savedCheckpoint.verdict === 'strong' ? <CheckCircle2 size={15} /> : <AlertTriangle size={15} />}
-                    <span>
-                      {savedCheckpoint.verdict === 'strong'
-                        ? 'Strong Reasoning Trace'
-                        : savedCheckpoint.verdict === 'partial'
-                          ? 'Partial Link — Keep Digging'
-                          : 'Gap Detected'}
-                    </span>
+                    <span>{savedCheckpoint.feedback}</span>
                   </div>
-                  <p className="t-body">{savedCheckpoint.feedback}</p>
                   {savedCheckpoint.followUpNudge && (
-                    <p className="t-caption" style={{ color: 'var(--label)', fontWeight: 500 }}>
-                      Nudge: {savedCheckpoint.followUpNudge}
+                    <p className="t-caption" style={{ color: 'var(--label)' }}>
+                      {savedCheckpoint.followUpNudge}
                     </p>
                   )}
                 </motion.div>
@@ -285,28 +262,13 @@ export default function TopicClassroom({
         {tab === 'brief' && (
           <motion.div
             key="brief"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={SPRING_UI}
+            initial={{ opacity: 0, rotateX: 6, y: 10 }}
+            animate={{ opacity: 1, rotateX: 0, y: 0 }}
+            exit={{ opacity: 0, rotateX: -5, y: -8 }}
+            transition={BOARD_SPRING}
             className="card"
-            style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <BookOpen size={16} style={{ color: 'var(--accent-text)' }} />
-                <span className="t-heading">Topic Recall Brief</span>
-              </div>
-              <span className="t-caption">Saved as Markdown in your local vault</span>
-            </div>
-            <pre
-              className="t-prose"
-              style={{
-                whiteSpace: 'pre-wrap',
-                fontFamily: 'var(--font-prose)',
-                fontSize: '0.98rem',
-              }}
-            >
+            <pre className="t-prose" style={{ whiteSpace: 'pre-wrap', fontFamily: 'var(--font-prose)' }}>
               {topic.briefMarkdown}
             </pre>
           </motion.div>
@@ -315,60 +277,50 @@ export default function TopicClassroom({
         {tab === 'practice' && (
           <motion.div
             key="practice"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={SPRING_UI}
+            initial={{ opacity: 0, rotateX: 6, y: 10 }}
+            animate={{ opacity: 1, rotateX: 0, y: 0 }}
+            exit={{ opacity: 0, rotateX: -5, y: -8 }}
+            transition={BOARD_SPRING}
             style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
           >
             <div className="card-compact">
-              <div className="t-eyebrow">Practice Prompt · {topic.examFormat}</div>
-              <p className="t-prose" style={{ marginTop: 6 }}>
-                {topic.practicePrompt}
-              </p>
+              <p className="t-prose">{topic.practicePrompt}</p>
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
               <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <span className="t-heading">1. Raw Reasoning Trace</span>
-                  <VoiceMicButton
-                    whisperStatus={whisperStatus}
-                    disabled={shaping}
-                    onTranscript={(t) => setRawPractice((prev) => (prev ? `${prev} ${t}` : t))}
+                <span className="t-heading">Raw Trace</span>
+                <div style={{ position: 'relative', flex: 1 }}>
+                  <textarea
+                    className="textarea"
+                    style={{ minHeight: 220, paddingRight: 52 }}
+                    placeholder="Unfiltered thoughts…"
+                    value={rawPractice}
+                    onChange={(e) => setRawPractice(e.target.value)}
                   />
+                  <div style={{ position: 'absolute', right: 10, bottom: 10 }}>
+                    <VoiceMicButton
+                      whisperStatus={whisperStatus}
+                      disabled={shaping}
+                      onTranscript={(t) => setRawPractice((prev) => (prev ? `${prev} ${t}` : t))}
+                    />
+                  </div>
                 </div>
-                <textarea
-                  className="textarea"
-                  style={{ minHeight: 220 }}
-                  placeholder="Write your unfiltered reasoning steps first…"
-                  value={rawPractice}
-                  onChange={(e) => setRawPractice(e.target.value)}
-                />
                 <button type="button" className="btn" onClick={handleShape} disabled={shaping || !rawPractice.trim()}>
                   <Wand2 size={14} />
-                  <span>{shaping ? 'Shaping output…' : `Shape for ${topic.examFormat}`}</span>
+                  <span>{shaping ? 'Shaping…' : topic.examFormat}</span>
                 </button>
               </div>
 
               <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <span className="t-heading">2. {topic.examFormat} Draft</span>
+                <span className="t-heading">{topic.examFormat}</span>
                 <textarea
                   className="textarea"
                   style={{ minHeight: 220, fontFamily: 'var(--font-prose)', fontSize: '0.96rem' }}
-                  placeholder="Your shaped response appears here — refine it before Final Judgement…"
+                  placeholder="Shaped output…"
                   value={shapedDraft}
                   onChange={(e) => setShapedDraft(e.target.value)}
                 />
-                {shapeNotes.length > 0 && (
-                  <ul style={{ paddingLeft: 18 }}>
-                    {shapeNotes.map((n, i) => (
-                      <li key={i} className="t-caption">
-                        {n}
-                      </li>
-                    ))}
-                  </ul>
-                )}
                 <button
                   type="button"
                   className="btn btn-primary"
@@ -376,7 +328,7 @@ export default function TopicClassroom({
                   disabled={judging || !(shapedDraft || rawPractice).trim()}
                 >
                   <Scale size={14} />
-                  <span>{judging ? 'Judging against rubric…' : 'Run Final Judgement'}</span>
+                  <span>{judging ? 'Judging…' : 'Judge'}</span>
                 </button>
               </div>
             </div>
@@ -386,10 +338,10 @@ export default function TopicClassroom({
         {tab === 'judgement' && (
           <motion.div
             key="judgement"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={SPRING_UI}
+            initial={{ opacity: 0, rotateX: 6, y: 10 }}
+            animate={{ opacity: 1, rotateX: 0, y: 0 }}
+            exit={{ opacity: 0, rotateX: -5, y: -8 }}
+            transition={BOARD_SPRING}
           >
             {topic.judgement ? (
               <JudgementView
@@ -399,13 +351,10 @@ export default function TopicClassroom({
                 onClarify={onClarifyAnnotation}
               />
             ) : (
-              <div className="card" style={{ textAlign: 'center', padding: 40 }}>
-                <p className="t-body" style={{ color: 'var(--label-2)', marginBottom: 14 }}>
-                  Complete a draft in Output Shaping first to inspect inline cyan, yellow, and light-pink judgement
-                  annotations.
-                </p>
+              <div className="card" style={{ textAlign: 'center', padding: 48, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}>
+                <Scale size={28} style={{ color: 'var(--label-3)' }} />
                 <button type="button" className="btn btn-primary" onClick={() => setTab('practice')}>
-                  Go to Output Shaping
+                  Shape a Draft First
                 </button>
               </div>
             )}
