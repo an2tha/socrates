@@ -86,7 +86,7 @@ function buildAppMenu() {
     },
     {
       label: 'Window',
-      submenu: [{ role: 'minimize' }, { role: 'zoom' }, ...(isMac ? [{ type: 'front' }] : [])],
+      submenu: [{ role: 'minimize' }, { role: 'zoom' }, ...(isMac ? [{ role: 'front' }] : [])],
     },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
