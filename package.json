@@ -12,7 +12,73 @@
     "dev": "concurrently -k \"pnpm run dev:renderer\" \"pnpm run dev:electron\"",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
-    "start": "pnpm run build && env -u ELECTRON_RUN_AS_NODE electron ."
+    "start": "pnpm run build && env -u ELECTRON_RUN_AS_NODE electron .",
+    "dist:mac": "pnpm run build && electron-builder --mac --publish never",
+    "dist:win": "pnpm run build && electron-builder --win --publish never",
+    "dist:linux": "pnpm run build && electron-builder --linux AppImage --publish never"
+  },
+  "build": {
+    "appId": "com.socrates.app",
+    "productName": "Socrates",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "assets/icon.png",
+      "assets/icon.svg",
+      "package.json"
+    ],
+    "mac": {
+      "category": "public.app-category.education",
+      "icon": "assets/icon.png",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ]
+    },
+    "win": {
+      "icon": "assets/icon.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "linux": {
+      "icon": "assets/icon.png",
+      "category": "Education",
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    }
   },
   "dependencies": {
     "@openai/codex-sdk": "^0.177.4",
@@ -29,6 +95,7 @@
     "concurrently": "^9.1.2",
     "cross-env": "^7.0.3",
     "electron": "^35.0.0",
+    "electron-builder": "^26.18.0",
     "typescript": "^7.0.2",
     "vite": "^6.2.0",
     "wait-on": "^8.0.3"
