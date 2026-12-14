@@ -66,14 +66,23 @@ export interface DiagramSpec {
   elements?: Array<Record<string, unknown>>;
 }
 
+export interface TopicModule {
+  id: string;
+  title: string;
+  summary?: string;
+}
+
 export interface TopicStep {
   id: string;
   title: string;
+  moduleId?: string;
+  moduleTitle?: string;
+  bridgedModules?: string[];
   explanation?: string;
   checkpointPrompt?: string;
   expectedTrace?: string;
   requiresCheck?: boolean;
-  kind?: 'lesson' | 'wall_question' | 'core_concept';
+  kind?: 'lesson' | 'wall_question' | 'core_concept' | 'composite_block' | 'inter_topic_wall';
   isRemedial?: boolean;
   coreConcept?: string;
   parentStepId?: string;
@@ -102,9 +111,15 @@ export interface Topic {
   overview?: string;
   archived?: boolean;
   attachments?: Attachment[];
+  modules?: TopicModule[];
   steps?: TopicStep[];
   briefMarkdown?: string;
   practicePrompt?: string;
+  practiceMaterial?: {
+    caption?: string;
+    viewBox?: string;
+    svgMarkup?: string;
+  } | null;
   currentStepIndex?: number;
   checkpoints?: Record<string, CheckpointResult>;
   rawPracticeTrace?: string;

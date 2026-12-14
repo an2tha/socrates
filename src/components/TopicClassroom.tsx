@@ -27,6 +27,7 @@ import VoiceMicButton from './VoiceMicButton';
 import JudgementView from './JudgementView';
 import AttachmentStrip from './AttachmentStrip';
 import RichText from './RichText';
+import DiagramFrame from './DiagramFrame';
 
 const MORPH_SPRING = {
   type: 'spring' as const,
@@ -86,7 +87,7 @@ export default function TopicClassroom({
   );
   const [direction, setDirection] = useState(1);
   const [phase, setPhase] = useState(() => (initialMastery.allMastered ? 'post' : 'learn'));
-  const [postTab, setPostTab] = useState(() => (topic?.judgement ? 'judge' : 'brief'));
+  const [postTab, setPostTab] = useState(() => (topic?.judgement ? 'shape' : 'brief'));
 
   // Floating morphing "Explain it back" pill state
   const [pillHovered, setPillHovered] = useState(false);
@@ -132,7 +133,7 @@ export default function TopicClassroom({
     setStepIdx(clampedIdx);
     setDirection(1);
     setPhase(next.allMastered ? 'post' : 'learn');
-    setPostTab(topic?.judgement ? 'judge' : 'brief');
+    setPostTab(topic?.judgement ? 'shape' : 'brief');
     setRawPractice(topic?.rawPracticeTrace || '');
     setShapedDraft(topic?.shapedDraft || '');
     setLiveUpdates({});
@@ -457,7 +458,7 @@ export default function TopicClassroom({
         essayText: text,
         attachments,
       });
-      setPostTab('judge');
+      setPostTab('shape');
     } catch (error) {
       setPracticeError(error.message || 'Could not review your answer. Please retry.');
     } finally {
@@ -1470,7 +1471,6 @@ export default function TopicClassroom({
                 {[
                   { id: 'brief', label: 'Brief', Icon: BookOpen },
                   { id: 'shape', label: 'Shape', Icon: PenNib },
-                  { id: 'judge', label: 'Judge', Icon: Scales },
                 ].map(({ id, label, Icon }) => (
                   <button
                     key={id}
@@ -1558,27 +1558,57 @@ export default function TopicClassroom({
                       minHeight: 0,
                       display: 'flex',
                       flexDirection: 'column',
-                      overflow: 'hidden',
+                      overflowY: 'auto',
                     }}
                   >
                     {topic.practicePrompt && (
                       <div
                         style={{
                           flexShrink: 0,
-                          padding: '14px 24px',
+                          padding: '16px 24px',
                           borderBottom: '1px solid var(--hairline)',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 14,
                         }}
                       >
-                        <p className="t-body" style={{ color: 'var(--label)', margin: 0 }}>
-                          {topic.practicePrompt}
-                        </p>
+                        <div className="t-body" style={{ color: 'var(--label)' }}>
+                          <RichText text={topic.practicePrompt} block />
+                        </div>
+                        {topic.practiceMaterial?.svgMarkup && (
+                          <div
+                            style={{
+                              maxWidth: 760,
+                              width: '100%',
+                              margin: '0 auto',
+                              padding: '12px 14px',
+                              borderRadius: 'var(--r-md)',
+                              background: 'var(--bg-subtle)',
+                              border: '1px solid var(--hairline)',
+                            }}
+                          >
+                            {topic.practiceMaterial.caption && (
+                              <div className="t-caption" style={{ marginBottom: 8, fontWeight: 540 }}>
+                                {topic.practiceMaterial.caption}
+                              </div>
+                            )}
+                            <DiagramFrame revision={topic.id}>
+                              <svg
+                                viewBox={topic.practiceMaterial.viewBox || '0 0 840 260'}
+                                style={{ width: '100%', height: 'auto', display: 'block' }}
+                              >
+                                <g dangerouslySetInnerHTML={{ __html: topic.practiceMaterial.svgMarkup }} />
+                              </svg>
+                            </DiagramFrame>
+                          </div>
+                        )}
                       </div>
                     )}
 
                     <div
                       style={{
-                        flex: 1,
-                        minHeight: 0,
+                        flex: '0 0 auto',
+                        minHeight: 320,
                         display: 'grid',
                         gridTemplateColumns: '1fr 1fr',
                         overflow: 'hidden',
@@ -1604,7 +1634,6 @@ export default function TopicClassroom({
                           }}
                         >
                           <span className="t-heading">Raw Trace</span>
-                          <span className="t-caption">Unfiltered thinking</span>
                         </div>
 
                         <div style={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex' }}>
@@ -1679,7 +1708,6 @@ export default function TopicClassroom({
                           }}
                         >
                           <span className="t-heading">{topic.examFormat || 'Shaped Draft'}</span>
-                          <span className="t-caption">Ready for Socrates</span>
                         </div>
 
                         <textarea
@@ -1704,55 +1732,25 @@ export default function TopicClassroom({
                             disabled={judging || !(shapedDraft || rawPractice).trim()}
                           >
                             <Scales size={14} weight="light" />
-                            <span>{judging ? 'Judging…' : 'Judge'}</span>
+                            <span>{judging ? 'Judging…' : topic.judgement ? 'Re-judge' : 'Judge'}</span>
                           </button>
                         </div>
                       </div>
                     </div>
-                  </motion.div>
-                )}
 
-                {postTab === 'judge' && (
-                  <motion.div
-                    key="post-judge"
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -8 }}
-                    transition={SPRING_UI}
-                    style={{
-                      height: '100%',
-                      minHeight: 0,
-                      overflow: 'hidden',
-                    }}
-                  >
-                    {topic.judgement ? (
-                      <JudgementView
-                        topicTitle={topic.title}
-                        examFormat={topic.examFormat}
-                        judgement={topic.judgement}
-                        onClarify={onClarifyAnnotation}
-                      />
-                    ) : (
+                    {topic.judgement && (
                       <div
                         style={{
-                          height: '100%',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          gap: 12,
-                          padding: 32,
+                          borderTop: '1px solid var(--hairline)',
+                          flexShrink: 0,
                         }}
                       >
-                        <Scales size={28} weight="light" style={{ color: 'var(--label-3)' }} />
-                        <p className="t-caption">No judgement yet for this topic.</p>
-                        <button
-                          type="button"
-                          className="btn btn-primary"
-                          onClick={() => setPostTab('shape')}
-                        >
-                          Shape a Draft First
-                        </button>
+                        <JudgementView
+                          topicTitle={topic.title}
+                          examFormat={topic.examFormat}
+                          judgement={topic.judgement}
+                          onClarify={onClarifyAnnotation}
+                        />
                       </div>
                     )}
                   </motion.div>

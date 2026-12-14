@@ -915,7 +915,12 @@ Return a JSON object with:
     }
   ],
   "briefMarkdown": "# Brief: ${title}\\n\\nConcise recall brief in Markdown with ## Key Reasoning Traces to Adopt",
-  "practicePrompt": "A realistic ${examFormat || 'essay'} practice prompt respecting the rubric",
+  "practicePrompt": "A realistic ${examFormat || 'essay'} practice prompt respecting the rubric (can reference Material M1 below)",
+  "practiceMaterial": {
+    "caption": "Material M1: Short title of the accompanying exam chart, graph, gel, pedigree, or schematic (optional but strongly encouraged)",
+    "viewBox": "0 0 840 260",
+    "svgMarkup": "Inner SVG primitives (<path>, <rect>, <circle>, <line>, <text>, <g>) for a clean exam-style chart, data plot, pedigree, or schematic. No <svg> wrapper, no scripts, keep labels short."
+  },
   "nodes": [
     { "id": "slug", "label": "Concept", "kind": "concept|reasoning_trace", "confidence": 0.4, "summary": "1 sentence" }
   ],
@@ -923,7 +928,9 @@ Return a JSON object with:
     { "source": "slug1", "target": "slug2", "weight": 0.35, "relation": "connects" }
   ]
 }
-Generate 18 to 24 ultra-tiny, atomic bite-sized chunks ("steps") covering the topic thoroughly from foundations to nuance and edge cases. Each chunk must teach ONE single atomic idea in 1 crisp sentence (max ~25 words) with a distinct, topic-specific diagram (using custom svgMarkup wherever a real domain illustration clarifies the concept), include "prereqIds": string[] referencing earlier step IDs to form a clean prerequisite dependency DAG (empty array [] for root steps), and set "requiresCheck": true ONLY on the ~35–50% of chunks that require genuine multi-step reasoning (AFB II–III) and "requiresCheck": false (with "checkpointPrompt": "") on pure definitions, notation, or setup facts.`;
+Generate 18 to 24 ultra-tiny, atomic bite-sized chunks ("steps") covering the topic thoroughly from foundations to nuance and edge cases.
+- MAJOR / EXAM-SCALE TOPIC BREAKDOWN: If the topic spans a full exam, course, or multiple sub-fields (e.g. "Bio Exam graded against Abitur standards"), also emit a top-level "modules": [{ "id": "mod-1", "title": "Sub-topic name", "summary": "1 sentence" }] array (2–5 sub-topics), tag every step with "moduleId" and "moduleTitle", include a few "kind": "composite_block" steps that synthesize multiple concepts inside a sub-topic, and include 2–3 "kind": "inter_topic_wall" steps (with "bridgedModules": ["mod-1", "mod-2"] and "requiresCheck": true) that force cross-topic transfer reasoning across sub-topics.
+- Each chunk must teach ONE single atomic idea in 1 crisp sentence (max ~25 words) with a distinct, topic-specific diagram (using custom svgMarkup wherever a real domain illustration clarifies the concept), include "prereqIds": string[] referencing earlier step IDs to form a clean prerequisite dependency DAG (empty array [] for root steps), and set "requiresCheck": true ONLY on the ~35–50% of chunks that require genuine multi-step reasoning (AFB II–III) and "requiresCheck": false (with "checkpointPrompt": "") on pure definitions, notation, or setup facts.`;
     const prompt = typeof promptOverride === 'string' && promptOverride.trim() ? promptOverride : defaultPrompt;
 
     try {
@@ -941,28 +948,49 @@ Generate 18 to 24 ultra-tiny, atomic bite-sized chunks ("steps") covering the to
       if ((data.steps || []).some(step => step.kind === 'wall_question' && !String(step.checkpointPrompt || '').trim())) {
         throw new Error('A wall question was missing its problem statement. Please retry research.');
       }
-      const steps = (data.steps || []).map((s, idx) => ({
-        ...s,
-        id: s.id || `step-${idx + 1}`,
-        kind: s.kind === 'wall_question' ? 'wall_question' : 'lesson',
-        requiresCheck: s.kind === 'wall_question' ? true : s.requiresCheck === false ? false : Boolean(s.checkpointPrompt && String(s.checkpointPrompt).trim()),
-        diagram:
-          s.diagram && (Array.isArray(s.diagram.elements) || (typeof s.diagram.svgMarkup === 'string' && s.diagram.svgMarkup.trim()))
-            ? {
-                viewBox: s.diagram.viewBox || '0 0 840 280',
-                ...s.diagram,
-                elements: Array.isArray(s.diagram.elements) ? s.diagram.elements : [],
-              }
-            : null,
-        canvasHtml: buildInteractiveCanvasHtml(
-          s.title || title,
-          s.visualConceptA || title,
-          s.visualConceptB || 'Outcome',
-          s.visualGap || 'Unstated step'
-        ),
-      }));
+      const VALID_KINDS = new Set(['lesson', 'wall_question', 'composite_block', 'inter_topic_wall']);
+      const modules = Array.isArray(data.modules)
+        ? data.modules
+            .filter((m) => m && m.title)
+            .map((m, idx) => ({
+              id: m.id || `mod-${idx + 1}`,
+              title: String(m.title),
+              summary: String(m.summary || ''),
+            }))
+        : [];
+      const steps = (data.steps || []).map((s, idx) => {
+        const normalizedKind = VALID_KINDS.has(s.kind) ? s.kind : 'lesson';
+        const isWallLike = normalizedKind === 'wall_question' || normalizedKind === 'inter_topic_wall';
+        return {
+          ...s,
+          id: s.id || `step-${idx + 1}`,
+          kind: normalizedKind,
+          ...(s.moduleId ? { moduleId: String(s.moduleId) } : {}),
+          ...(s.moduleTitle ? { moduleTitle: String(s.moduleTitle) } : {}),
+          ...(Array.isArray(s.bridgedModules) ? { bridgedModules: s.bridgedModules.map(String) } : {}),
+          requiresCheck: isWallLike
+            ? true
+            : s.requiresCheck === false
+              ? false
+              : Boolean(s.checkpointPrompt && String(s.checkpointPrompt).trim()),
+          diagram:
+            s.diagram && (Array.isArray(s.diagram.elements) || (typeof s.diagram.svgMarkup === 'string' && s.diagram.svgMarkup.trim()))
+              ? {
+                  viewBox: s.diagram.viewBox || '0 0 840 280',
+                  ...s.diagram,
+                  elements: Array.isArray(s.diagram.elements) ? s.diagram.elements : [],
+                }
+              : null,
+          canvasHtml: buildInteractiveCanvasHtml(
+            s.title || title,
+            s.visualConceptA || title,
+            s.visualConceptB || 'Outcome',
+            s.visualGap || 'Unstated step'
+          ),
+        };
+      });
       const dag = buildTopicDag(steps);
-      return { source: 'antigravity', ...data, steps: dag.steps, dag: { nodes: dag.nodes, edges: dag.edges } };
+      return { source: 'antigravity', ...data, modules, steps: dag.steps, dag: { nodes: dag.nodes, edges: dag.edges } };
     } catch (err) {
       console.error('[Socrates Antigravity researchTopic error]', err.message);
       throw new Error(`Research failed: ${err.message}`);

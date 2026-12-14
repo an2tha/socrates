@@ -1129,7 +1129,7 @@ export default function WhiteboardStage({
                     maxWidth: 720,
                   }}
                 >
-                  {(step.kind === 'wall_question' || isMastered) && (
+                  {(step.kind === 'wall_question' || step.kind === 'inter_topic_wall' || step.kind === 'composite_block' || step.moduleTitle || isMastered) && (
                     <motion.div
                       initial={{ opacity: 0, y: 6 }}
                       animate={{ opacity: 1, y: 0 }}
@@ -1138,9 +1138,26 @@ export default function WhiteboardStage({
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: 8,
+                        flexWrap: 'wrap',
+                        justifyContent: 'center',
                       }}
                     >
+                      {step.moduleTitle && (
+                        <span className="t-caption" style={{ color: 'var(--label-3)' }}>
+                          {step.moduleTitle}
+                        </span>
+                      )}
                       {step.kind === 'wall_question' && <span className="t-caption">{isMastered ? 'Problem solved' : 'Reason through this problem'}</span>}
+                      {step.kind === 'inter_topic_wall' && (
+                        <span className="t-caption" style={{ color: 'var(--feedback-cyan, #0e7490)', fontWeight: 520 }}>
+                          {isMastered ? 'Inter-topic transfer mastered' : 'Inter-topic reasoning wall'}
+                        </span>
+                      )}
+                      {step.kind === 'composite_block' && (
+                        <span className="t-caption" style={{ color: 'var(--accent-text)', fontWeight: 520 }}>
+                          Composite synthesis
+                        </span>
+                      )}
                       {isMastered && (
                         <span
                           className="t-caption"
