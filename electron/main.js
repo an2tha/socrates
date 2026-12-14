@@ -417,11 +417,11 @@ function registerIpc() {
     });
 
     auditLog.appendEvent({
-      type: 'topic_created',
+      type: 'topic_reresearched',
       topicId: topic.id,
       topicTitle: topic.title,
-      summary: `Built ${(topic.steps || []).length}-step DAG curriculum for ${topic.title}`,
-      payload: { stepCount: (topic.steps || []).length, usedProbe: Boolean(payload.probeResult) },
+      summary: `Rebuilt ${(topic.steps || []).length}-step DAG curriculum for ${topic.title}`,
+      payload: { stepCount: (topic.steps || []).length },
     });
 
     return {
@@ -452,11 +452,15 @@ function registerIpc() {
     const res = savedStep.kind === 'wall_question'
       ? await antigravity.evaluateWallQuestion({ topicTitle: savedTopic.title, step: savedStep,
           history: previous?.history || [], diagram: previous?.diagram || savedStep.diagram,
-          userTrace: payload.userTrace.trim(), model: profile.sdk?.model, effort: profile.sdk?.effort,
+          userTrace: payload.userTrace.trim(),
+          attachments: payload.attachments || [],
+          attachmentsDir: vault.attachmentsDir,
+          model: profile.sdk?.model, effort: profile.sdk?.effort,
           agentInstructions: rum.agentInstructions })
       : await antigravity.evaluateCheckpoint({
       ...payload,
       diagramElements: payload.diagramElements || [],
+      attachmentsDir: vault.attachmentsDir,
       model: profile.sdk?.model,
       effort: profile.sdk?.effort,
       agentInstructions: rum.agentInstructions,
@@ -692,6 +696,32 @@ function registerIpc() {
       topics: vault.listTopics(),
       graph: vault.getGraph(),
     };
+  });
+
+  ipcMain.handle('socratez:generate-practice-question', async (_e, payload) => {
+    const profile = vault.getProfile();
+    const rum = vault.getRuminationFiles();
+    const topic = vault.getTopic(payload.topicId);
+    if (!topic) throw new Error('Topic not found');
+    const existingList = Array.isArray(topic.practiceQuestions) && topic.practiceQuestions.length > 0
+      ? topic.practiceQuestions
+      : topic.practicePrompt
+        ? [{ id: 'pq-initial', prompt: topic.practicePrompt, material: topic.practiceMaterial || null, rawTrace: topic.rawPracticeTrace || '', shapedDraft: topic.shapedDraft || '', judgement: topic.judgement || null }]
+        : [];
+    const newQ = await antigravity.generatePracticeQuestion({
+      topicTitle: topic.title,
+      scope: topic.scope || '',
+      examFormat: topic.examFormat || '',
+      rubric: topic.rubric || '',
+      existingPrompts: existingList.map((q) => q.prompt),
+      focusHint: payload.focusHint || '',
+      model: profile.sdk?.model,
+      effort: profile.sdk?.effort,
+      agentInstructions: rum.agentInstructions,
+    });
+    topic.practiceQuestions = [...existingList, newQ];
+    vault.saveTopic(topic);
+    return { question: newQ, topic, topics: vault.listTopics() };
   });
 
   ipcMain.handle('socratez:shape-output', async (_e, payload) => {

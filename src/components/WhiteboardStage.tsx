@@ -1,6 +1,6 @@
 import { useState, useEffect, useId, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { ArrowCounterClockwise, CheckCircle } from '@phosphor-icons/react';
+import { ArrowCounterClockwise, CheckCircle, Minus, Plus } from '@phosphor-icons/react';
 import { SPRING_UI } from '../lib/springs';
 import RichText from './RichText';
 import DiagramFrame from './DiagramFrame';
@@ -264,6 +264,55 @@ export default function WhiteboardStage({
 
   const [replayKey, setReplayKey] = useState(0);
   const [bubbleExpanded, setBubbleExpanded] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [isPanning, setIsPanning] = useState(false);
+  const panStartRef = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
+
+  useEffect(() => {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  }, [step?.id]);
+
+  function clampZoom(z: number) {
+    return Math.min(2.2, Math.max(0.55, Math.round(z * 100) / 100));
+  }
+
+  function handleCanvasWheel(e: React.WheelEvent<HTMLDivElement>) {
+    if (e.ctrlKey || e.metaKey) {
+      e.preventDefault();
+      const delta = -e.deltaY * 0.0045;
+      setZoom((prev) => clampZoom(prev + delta));
+    }
+  }
+
+  function handleCanvasPointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    if (e.button !== 0) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('button, input, textarea, select, a, summary, details, [role="button"]')) {
+      return;
+    }
+    e.currentTarget.setPointerCapture(e.pointerId);
+    panStartRef.current = { x: e.clientX, y: e.clientY, panX: pan.x, panY: pan.y };
+    setIsPanning(true);
+  }
+
+  function handleCanvasPointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    if (!panStartRef.current) return;
+    const dx = e.clientX - panStartRef.current.x;
+    const dy = e.clientY - panStartRef.current.y;
+    setPan({ x: panStartRef.current.panX + dx, y: panStartRef.current.panY + dy });
+  }
+
+  function handleCanvasPointerUp() {
+    panStartRef.current = null;
+    setIsPanning(false);
+  }
+
+  function handleResetCamera() {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  }
   const [isDark, setIsDark] = useState(() =>
     typeof document !== 'undefined'
       ? document.documentElement.getAttribute('data-theme') === 'dark'
@@ -911,13 +960,22 @@ export default function WhiteboardStage({
   return (
     <div
       className="whiteboard-grid stage-3d"
+      onWheel={handleCanvasWheel}
+      onPointerDown={handleCanvasPointerDown}
+      onPointerMove={handleCanvasPointerMove}
+      onPointerUp={handleCanvasPointerUp}
+      onPointerCancel={handleCanvasPointerUp}
       style={{
         width: '100%',
         height: '100%',
         position: 'relative',
         overflow: 'hidden',
-        backgroundPosition: `${bgX}px ${bgY}px`,
-        transition: 'background-position 620ms cubic-bezier(0.22, 1, 0.36, 1)',
+        cursor: isPanning ? 'grabbing' : 'grab',
+        backgroundSize: `${Math.round(28 * zoom)}px ${Math.round(28 * zoom)}px`,
+        backgroundPosition: `${bgX + pan.x}px ${bgY + pan.y}px`,
+        transition: isPanning
+          ? 'none'
+          : 'background-position 620ms cubic-bezier(0.22, 1, 0.36, 1), background-size 160ms ease-out',
       }}
     >
       {/* Quiet Replay Button (top-right) */}
@@ -1116,6 +1174,9 @@ export default function WhiteboardStage({
                   flexDirection: 'column',
                   alignItems: 'center',
                   gap: 16,
+                  transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
+                  transformOrigin: 'center top',
+                  transition: isPanning ? 'none' : 'transform 160ms cubic-bezier(0.22, 1, 0.36, 1)',
                 }}
               >
                 {/* 1. Title + animated hand-drawn underline */}
@@ -1423,6 +1484,62 @@ export default function WhiteboardStage({
             </motion.div>
           )}
         </AnimatePresence>
+      </div>
+      {/* Quiet Floating Canvas Zoom Controls (bottom-right) */}
+      <div
+        style={{
+          position: 'absolute',
+          right: 20,
+          bottom: 20,
+          zIndex: 18,
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 2,
+          padding: 3,
+          borderRadius: 999,
+          background: 'var(--glass-popover)',
+          backdropFilter: 'blur(16px)',
+          WebkitBackdropFilter: 'blur(16px)',
+          border: '1px solid var(--hairline)',
+          boxShadow: '0 2px 10px rgba(0, 0, 0, 0.05)',
+        }}
+      >
+        <button
+          type="button"
+          className="btn btn-ghost btn-icon"
+          onClick={() => setZoom((z) => clampZoom(z - 0.15))}
+          title="Zoom out"
+          aria-label="Zoom out"
+          style={{ width: 26, height: 26, minWidth: 26, minHeight: 26, padding: 0, borderRadius: 999 }}
+        >
+          <Minus size={13} weight="light" />
+        </button>
+        <button
+          type="button"
+          className="btn btn-ghost"
+          onClick={handleResetCamera}
+          title="Reset zoom & pan"
+          style={{
+            minHeight: 26,
+            padding: '0 8px',
+            borderRadius: 999,
+            fontSize: '0.73rem',
+            fontVariantNumeric: 'tabular-nums',
+            color: 'var(--label-2)',
+          }}
+        >
+          {Math.round(zoom * 100)}%
+        </button>
+        <button
+          type="button"
+          className="btn btn-ghost btn-icon"
+          onClick={() => setZoom((z) => clampZoom(z + 0.15))}
+          title="Zoom in"
+          aria-label="Zoom in"
+          style={{ width: 26, height: 26, minWidth: 26, minHeight: 26, padding: 0, borderRadius: 999 }}
+        >
+          <Plus size={13} weight="light" />
+        </button>
       </div>
     </div>
   );

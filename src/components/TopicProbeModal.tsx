@@ -69,20 +69,6 @@ export default function TopicProbeModal({
           {/* Header */}
           <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
-              <div
-                className="t-caption"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  color: 'var(--status-cyan, var(--feedback-cyan, #0e7490))',
-                  fontWeight: 550,
-                  letterSpacing: '0.01em',
-                }}
-              >
-                <Compass size={14} weight="light" />
-                <span>Diagnostic Probe</span>
-              </div>
               <div className="t-title" style={{ color: 'var(--label)' }}>
                 {topicTitle || 'New topic'}
               </div>

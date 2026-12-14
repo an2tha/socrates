@@ -28,6 +28,7 @@ import JudgementView from './JudgementView';
 import AttachmentStrip from './AttachmentStrip';
 import RichText from './RichText';
 import DiagramFrame from './DiagramFrame';
+import SketchPadModal, { type CompressedSketch } from './SketchPadModal';
 
 const MORPH_SPRING = {
   type: 'spring' as const,
@@ -102,6 +103,30 @@ export default function TopicClassroom({
   const [checkError, setCheckError] = useState('');
   const [remedialTargets, setRemedialTargets] = useState({});
   const [routedFromStepId, setRoutedFromStepId] = useState(null);
+  const [sketchPadOpen, setSketchPadOpen] = useState(false);
+  const [pendingSketch, setPendingSketch] = useState<CompressedSketch | null>(null);
+  const [activeQuestionIdx, setActiveQuestionIdx] = useState(0);
+  const [generatingQuestion, setGeneratingQuestion] = useState(false);
+
+  const practiceQuestions =
+    Array.isArray(topic?.practiceQuestions) && topic.practiceQuestions.length > 0
+      ? topic.practiceQuestions
+      : topic?.practicePrompt
+        ? [
+            {
+              id: 'pq-initial',
+              prompt: topic.practicePrompt,
+              material: topic.practiceMaterial || null,
+              rawTrace: topic.rawPracticeTrace || '',
+              shapedDraft: topic.shapedDraft || '',
+              judgement: topic.judgement || null,
+            },
+          ]
+        : [];
+  const safeQuestionIdx = Math.min(activeQuestionIdx, Math.max(0, practiceQuestions.length - 1));
+  const activeQuestion = practiceQuestions[safeQuestionIdx] || null;
+  const displayedPracticePrompt = activeQuestion?.prompt || topic?.practicePrompt || '';
+  const displayedPracticeMaterial = activeQuestion?.material || (safeQuestionIdx === 0 ? topic?.practiceMaterial : null);
 
   // Ask whiteboard state
   const [askInput, setAskInput] = useState('');
@@ -324,7 +349,7 @@ export default function TopicClassroom({
 
   async function handleCheckReasoning(e) {
     e?.preventDefault();
-    if (!traceInput.trim() || !currentStep || checking) return;
+    if ((!traceInput.trim() && !pendingSketch) || !currentStep || checking) return;
     setChecking(true);
     setCheckError('');
     setPillPinned(true);
@@ -336,6 +361,19 @@ export default function TopicClassroom({
         label: (el.label || el.text || el.sublabel || '').trim(),
       }));
     try {
+      let combinedAttachments = attachments || [];
+      if (pendingSketch) {
+        const ingested = await window.socratez.ingestFiles([
+          {
+            name: pendingSketch.name,
+            base64: pendingSketch.base64,
+            mimeType: pendingSketch.mimeType,
+          },
+        ]);
+        if (Array.isArray(ingested) && ingested.length > 0) {
+          combinedAttachments = [...combinedAttachments, ...ingested];
+        }
+      }
       const res = await onEvaluateCheckpoint({
         topicId: topic.id,
         topicTitle: topic.title,
@@ -343,10 +381,11 @@ export default function TopicClassroom({
         stepTitle: currentStep.title,
         checkpointPrompt: currentStep.checkpointPrompt,
         expectedTrace: currentStep.expectedTrace,
-        userTrace: traceInput.trim(),
+        userTrace: traceInput.trim() || '[Drawn sketch response attached]',
         diagramElements,
-        attachments,
+        attachments: combinedAttachments,
       });
+      setPendingSketch(null);
       if (res?.remediationMode === 'core_concept') {
         setDirection(-1);
         setStepIdx(res.insertedFirstIndex);
@@ -466,12 +505,91 @@ export default function TopicClassroom({
     }
   }
 
+  async function handleGenerateNewQuestion() {
+    if (generatingQuestion || !topic?.id) return;
+    setGeneratingQuestion(true);
+    setPracticeError('');
+    try {
+      const res = await window.socratez.generatePracticeQuestion({ topicId: topic.id });
+      if (res?.topic) {
+        onSaveTopic(res.topic);
+        const nextLen = (res.topic.practiceQuestions || []).length;
+        if (nextLen > 0) {
+          setActiveQuestionIdx(nextLen - 1);
+          setRawPractice('');
+          setShapedDraft('');
+        }
+      }
+    } catch (err: any) {
+      setPracticeError(err?.message || 'Could not generate a new question. Please retry.');
+    } finally {
+      setGeneratingQuestion(false);
+    }
+  }
+
+  function handleSelectPracticeQuestion(idx: number) {
+    setActiveQuestionIdx(idx);
+    const q = practiceQuestions[idx];
+    if (q) {
+      setRawPractice(q.rawTrace || '');
+      setShapedDraft(q.shapedDraft || '');
+    }
+  }
+
   function closeFastForward() {
     if (ffSubmitting) return;
     ffReqIdRef.current += 1;
     setFfOpen(false);
     setFfLoading(false);
     setFfError('');
+  }
+
+  async function handleSkipEdgeCaseCheck() {
+    if (ffSubmitting || !currentStep) return;
+    setFfSubmitting(true);
+    try {
+      const skipIds: string[] =
+        Array.isArray(ffData?.skipStepIds) && ffData.skipStepIds.length > 0
+          ? ffData.skipStepIds
+          : [currentStep.id];
+      const now = new Date().toISOString();
+      const nextCheckpoints = { ...(topic.checkpoints || {}) };
+      let maxSkippedIdx = safeStepIdx;
+      for (const sid of skipIds) {
+        const idx = steps.findIndex((s) => s.id === sid);
+        if (idx > maxSkippedIdx) maxSkippedIdx = idx;
+        nextCheckpoints[sid] = {
+          ...(nextCheckpoints[sid] || {}),
+          userTrace: '[Skipped edge-case check]',
+          verdict: 'strong',
+          feedback: 'Skipped edge-case check.',
+          skipped: true,
+          updatedAt: now,
+        };
+      }
+      const nextIdx = Math.min(steps.length - 1, maxSkippedIdx + 1);
+      await onSaveTopic({
+        ...topic,
+        checkpoints: nextCheckpoints,
+        currentStepIndex: nextIdx,
+      });
+      ffReqIdRef.current += 1;
+      setFfOpen(false);
+      setFfLoading(false);
+      setFfData(null);
+      setFfTrace('');
+      setFfFeedback('');
+      setFfError('');
+      setPanelMode('prove');
+      setDirection(1);
+      if (maxSkippedIdx >= steps.length - 1) {
+        setPhase('post');
+      } else {
+        setStepIdx(nextIdx);
+      }
+    } finally {
+      setFfSubmitting(false);
+    }
   }
 
   async function handleOpenFastForward() {
@@ -1149,9 +1267,32 @@ export default function TopicClassroom({
                                 }
                               }}
                             />
-                            <div style={{ position: 'absolute', right: 8, bottom: 8 }}>
+                            <div style={{ position: 'absolute', right: 8, bottom: 8, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-icon"
+                                disabled={checking}
+                                onClick={() => {
+                                  setPillPinned(true);
+                                  setSketchPadOpen(true);
+                                }}
+                                title="Draw response on blank canvas"
+                                aria-label="Draw response"
+                                style={{
+                                  width: 28,
+                                  height: 28,
+                                  minWidth: 28,
+                                  minHeight: 28,
+                                  padding: 0,
+                                  borderRadius: 999,
+                                  background: pendingSketch ? 'var(--accent-tint)' : undefined,
+                                  color: pendingSketch ? 'var(--accent-text)' : 'var(--label-2)',
+                                }}
+                              >
+                                <PenNib size={14} weight="light" />
+                              </button>
                               <VoiceMicButton
-                                  existingText={traceInput}
+                                existingText={traceInput}
                                 whisperStatus={whisperStatus}
                                 disabled={checking}
                                 onTranscript={(text) => {
@@ -1161,6 +1302,50 @@ export default function TopicClassroom({
                               />
                             </div>
                           </div>
+
+                          {pendingSketch && (
+                            <div
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: 10,
+                                padding: '6px 8px',
+                                borderRadius: 'var(--r-sm)',
+                                background: 'var(--bg-subtle)',
+                                border: '1px solid var(--hairline)',
+                              }}
+                            >
+                              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                                <img
+                                  src={pendingSketch.dataUrl}
+                                  alt="Drawn response"
+                                  style={{
+                                    width: 56,
+                                    height: 36,
+                                    objectFit: 'cover',
+                                    borderRadius: 4,
+                                    border: '1px solid var(--hairline)',
+                                    background: '#fff',
+                                    cursor: 'pointer',
+                                  }}
+                                  onClick={() => setSketchPadOpen(true)}
+                                />
+                                <span className="t-caption" style={{ color: 'var(--label)' }}>
+                                  Sketch attached (compressed JPEG)
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-icon"
+                                aria-label="Remove sketch"
+                                onClick={() => setPendingSketch(null)}
+                                style={{ width: 22, height: 22, minWidth: 22, minHeight: 22, padding: 0 }}
+                              >
+                                <X size={12} weight="light" />
+                              </button>
+                            </div>
+                          )}
 
                           {practiceError && <p role="alert">{practiceError}</p>}
                         {attachments?.length > 0 && (
@@ -1561,7 +1746,7 @@ export default function TopicClassroom({
                       overflowY: 'auto',
                     }}
                   >
-                    {topic.practicePrompt && (
+                    {(displayedPracticePrompt || practiceQuestions.length > 0) && (
                       <div
                         style={{
                           flexShrink: 0,
@@ -1572,10 +1757,47 @@ export default function TopicClassroom({
                           gap: 14,
                         }}
                       >
-                        <div className="t-body" style={{ color: 'var(--label)' }}>
-                          <RichText text={topic.practicePrompt} block />
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                            {practiceQuestions.map((q, idx) => (
+                              <button
+                                key={q.id || idx}
+                                type="button"
+                                className={idx === safeQuestionIdx ? 'btn btn-primary' : 'btn btn-ghost'}
+                                onClick={() => handleSelectPracticeQuestion(idx)}
+                                style={{
+                                  padding: '3px 10px',
+                                  minHeight: 26,
+                                  fontSize: '0.75rem',
+                                  borderRadius: 999,
+                                }}
+                              >
+                                Question {idx + 1}
+                              </button>
+                            ))}
+                          </div>
+                          <button
+                            type="button"
+                            className="btn btn-ghost"
+                            onClick={handleGenerateNewQuestion}
+                            disabled={generatingQuestion}
+                            style={{
+                              padding: '3px 10px',
+                              minHeight: 26,
+                              fontSize: '0.75rem',
+                              borderRadius: 999,
+                            }}
+                          >
+                            <span>{generatingQuestion ? 'Generating…' : '+ New Question'}</span>
+                          </button>
                         </div>
-                        {topic.practiceMaterial?.svgMarkup && (
+
+                        {displayedPracticePrompt && (
+                          <div className="t-body" style={{ color: 'var(--label)' }}>
+                            <RichText text={displayedPracticePrompt} block />
+                          </div>
+                        )}
+                        {displayedPracticeMaterial?.svgMarkup && (
                           <div
                             style={{
                               maxWidth: 760,
@@ -1587,17 +1809,17 @@ export default function TopicClassroom({
                               border: '1px solid var(--hairline)',
                             }}
                           >
-                            {topic.practiceMaterial.caption && (
+                            {displayedPracticeMaterial.caption && (
                               <div className="t-caption" style={{ marginBottom: 8, fontWeight: 540 }}>
-                                {topic.practiceMaterial.caption}
+                                {displayedPracticeMaterial.caption}
                               </div>
                             )}
-                            <DiagramFrame revision={topic.id}>
+                            <DiagramFrame revision={`${topic.id}-${safeQuestionIdx}`}>
                               <svg
-                                viewBox={topic.practiceMaterial.viewBox || '0 0 840 260'}
+                                viewBox={displayedPracticeMaterial.viewBox || '0 0 840 260'}
                                 style={{ width: '100%', height: 'auto', display: 'block' }}
                               >
-                                <g dangerouslySetInnerHTML={{ __html: topic.practiceMaterial.svgMarkup }} />
+                                <g dangerouslySetInnerHTML={{ __html: displayedPracticeMaterial.svgMarkup }} />
                               </svg>
                             </DiagramFrame>
                           </div>
@@ -1979,7 +2201,7 @@ export default function TopicClassroom({
                     style={{
                       display: 'flex',
                       alignItems: 'center',
-                      justifyContent: 'flex-end',
+                      justifyContent: 'space-between',
                       gap: 8,
                       marginTop: 2,
                     }}
@@ -1987,24 +2209,49 @@ export default function TopicClassroom({
                     <button
                       type="button"
                       className="btn btn-ghost"
-                      onClick={closeFastForward}
+                      onClick={handleSkipEdgeCaseCheck}
                       disabled={ffSubmitting}
+                      style={{ color: 'var(--label-3)', fontSize: '0.78rem' }}
                     >
-                      {ffFeedback ? 'Back to whiteboard' : 'Cancel'}
+                      Skip check
                     </button>
-                    <button
-                      type="submit"
-                      className="btn btn-primary"
-                      disabled={ffSubmitting || !ffTrace.trim()}
-                    >
-                      <FastForward size={14} weight="light" />
-                      <span>{ffSubmitting ? 'Checking…' : 'Prove & Skip'}</span>
-                    </button>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <button
+                        type="button"
+                        className="btn btn-ghost"
+                        onClick={closeFastForward}
+                        disabled={ffSubmitting}
+                      >
+                        {ffFeedback ? 'Back to whiteboard' : 'Cancel'}
+                      </button>
+                      <button
+                        type="submit"
+                        className="btn btn-primary"
+                        disabled={ffSubmitting || !ffTrace.trim()}
+                      >
+                        <FastForward size={14} weight="light" />
+                        <span>{ffSubmitting ? 'Checking…' : 'Prove & Skip'}</span>
+                      </button>
+                    </div>
                   </div>
                 </form>
               ) : null}
             </motion.div>
           </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {sketchPadOpen && (
+          <SketchPadModal
+            prompt={currentStep?.checkpointPrompt || currentStep?.title}
+            onClose={() => setSketchPadOpen(false)}
+            onAttach={(sketch) => {
+              setPendingSketch(sketch);
+              setSketchPadOpen(false);
+              setPillPinned(true);
+            }}
+          />
         )}
       </AnimatePresence>
     </div>

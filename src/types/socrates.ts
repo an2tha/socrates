@@ -102,6 +102,19 @@ export interface CheckpointResult {
   updatedAt?: string;
 }
 
+export interface PracticeQuestion {
+  id: string;
+  prompt: string;
+  material?: {
+    caption?: string;
+    viewBox?: string;
+    svgMarkup?: string;
+  } | null;
+  rawTrace?: string;
+  shapedDraft?: string;
+  judgement?: Record<string, unknown> | null;
+}
+
 export interface Topic {
   id: string;
   title: string;
@@ -120,6 +133,7 @@ export interface Topic {
     viewBox?: string;
     svgMarkup?: string;
   } | null;
+  practiceQuestions?: PracticeQuestion[];
   currentStepIndex?: number;
   checkpoints?: Record<string, CheckpointResult>;
   rawPracticeTrace?: string;
@@ -232,6 +246,7 @@ export interface SocratezBridge {
   evaluateCheckpoint: (payload: Record<string, unknown>) => Promise<any>;
   generateFastForward: (payload: Record<string, unknown>) => Promise<any>;
   evaluateFastForward: (payload: Record<string, unknown>) => Promise<any>;
+  generatePracticeQuestion: (payload: { topicId: string; focusHint?: string }) => Promise<any>;
   shapeOutput: (payload: Record<string, unknown>) => Promise<any>;
   judgeEssay: (payload: Record<string, unknown>) => Promise<any>;
   clarifyAnnotation: (payload: Record<string, unknown>) => Promise<any>;
